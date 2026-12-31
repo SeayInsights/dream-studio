@@ -117,6 +117,9 @@ def _copy_workspace(tmp_path: Path, patches: tuple[str, ...] = ()) -> Path:
     for rel in (kd.POLICY, kd.WORKFLOW):
         (dest / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / rel, dest / rel)
+    shutil.copytree(
+        REPO / kd_workflow.WORKFLOWS_DIR, dest / kd_workflow.WORKFLOWS_DIR, dirs_exist_ok=True
+    )
     if patches:
         policy_file = dest / kd.POLICY
         text = policy_file.read_text(encoding="utf-8")
@@ -1495,6 +1498,8 @@ def _mutations(base: str, policy: dict) -> dict[str, str]:
                 1,
             ),
             "paths without a kernel crate": base.replace('      - "rust/**"\n', ""),
+            # Every workflow is read for its cargo commands, so a change to any must run the gate.
+            "paths without every workflow": base.replace('      - ".github/workflows/**"\n', ""),
         }
     )
     for path in kd_workflow.WATCHED:
@@ -1936,6 +1941,9 @@ def _mini_repo(tmp_path: Path) -> Path:
     for rel in (kd.POLICY, kd.WORKFLOW):
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / rel, repo / rel)
+    shutil.copytree(
+        REPO / kd_workflow.WORKFLOWS_DIR, repo / kd_workflow.WORKFLOWS_DIR, dirs_exist_ok=True
+    )
     return repo
 
 
@@ -4675,6 +4683,81 @@ def test_the_real_policy_names_every_local_crate_the_kernel_and_the_binary_compi
     }
 
 
+_SQL_WRITE = re.compile(
+    r"\b(?:INSERT (?:OR \w+ )?INTO|DELETE FROM) ([a-z_]+)|\bUPDATE ([a-z_]+) SET"
+)
+
+
+def _production_text(path: Path) -> str:
+    """A Rust source up to its ``#[cfg(test)]`` module."""
+    return path.read_text(encoding="utf-8").split("#[cfg(test)]")[0]
+
+
+def test_the_reasons_for_ds_doors_and_ds_cli_say_what_their_code_does(policy):
+    """The verifier of DEF-76 showed two reasons the code contradicts: ds-doors was said to validate
+    and emit while it also writes authority rows with its own SQL, and ds-cli was said to decide
+    nothing that is a security decision while ``contain`` and ``egress`` choose the limits and the
+    reach they hand to the scanned ds-native. A reason is the operator's statement and is not
+    checked against the source by the gate; this reads the source and holds the words to it."""
+    doors = "".join(
+        _production_text(p) for p in sorted((REPO / "rust" / "ds-doors" / "src").glob("*.rs"))
+    )
+    found = [a or b for a, b in _SQL_WRITE.findall(doors)]
+    written = set(found)
+    assert {"business_work_orders", "business_tasks", "work_order_dependencies"} <= written, written
+    reason = " ".join(policy["unscanned"]["ds-doors"].split())
+    assert "write authority rows directly, beside the event and not through it" in reason
+    for table in sorted(written):
+        assert table in reason, f"ds-doors writes {table} with its own SQL and its reason is silent"
+    statements = len(found)
+    files = [
+        p
+        for p in sorted((REPO / "rust" / "ds-doors" / "src").glob("*.rs"))
+        if _SQL_WRITE.search(_production_text(p))
+    ]
+    assert len(files) == 11 and "in eleven source files" in reason, [f.name for f in files]
+    assert f"{statements - found.count('ds_config')} of them on" in reason, statements
+    assert (
+        f"about {statements // 10 * 10} INSERT, UPDATE and DELETE statements" in reason
+    ), statements
+    assert "`UPDATE business_work_orders SET status = ?, closed_at = ?` in close.rs" in reason
+    assert "UPDATE business_work_orders SET status = ?, closed_at = ?" in _production_text(
+        REPO / "rust" / "ds-doors" / "src" / "close.rs"
+    )
+
+    cli = _production_text(REPO / "rust" / "ds-cli" / "src" / "main.rs")
+    reason = " ".join(policy["unscanned"]["ds-cli"].split())
+    assert "nothing it decides is a security decision" not in reason
+    for code, words in (
+        ("command.env_clear()", "clears the environment (env_clear)"),
+        ("max_output_bytes: usize::MAX", "sets max_output_bytes to usize::MAX"),
+        ('spec["memory_bytes"]', "memory_bytes limit"),
+        ("std::process::Command::new(program)", "builds the std::process::Command"),
+        ("allow_private,", "--allow-private"),
+        ("bind,", "--bind"),
+    ):
+        assert code in cli, code
+        assert words in reason, f"ds-cli does `{code}` and its reason does not say `{words}`"
+
+
+def test_the_policy_and_the_document_say_what_the_shipped_list_is_read_from(policy):
+    """No wording claims more than the gate reads: not "no more and no fewer" of one workflow
+    line, and ``ds-analytics`` is named as compiled by CI and in no closure."""
+    text = " ".join(re.sub(r"\n#\s?", " ", (REPO / kd.POLICY).read_text(encoding="utf-8")).split())
+    doc = " ".join(
+        (REPO / "docs/architecture/kernel-language-split.md").read_text(encoding="utf-8").split()
+    )
+    for name, said in (("policy", text), ("document", doc)):
+        assert "no more and no fewer" not in said, name
+        assert "`ds-analytics` is compiled and tested by the workspace-wide commands" in said, name
+        assert "is in no closure of a kernel crate or of the shipped binary" in said, name
+        assert "a builder other than cargo" in said or "a builder that is not cargo" in said, name
+    assert "as every file under .github/workflows says (not only rust.yml)" in text
+    assert "read from every file under `.github/workflows`" in doc
+    assert "are compared with this list in both directions" in text
+    assert "ds-analytics" not in policy["unscanned"] and "ds-analytics" not in policy["crates"]
+
+
 def test_removing_ds_authority_from_the_policy_is_the_defect_and_is_refused(policy):
     """The state before DEF-76: ``ds-checks`` and ``ds-spool`` link ``ds-authority`` and the policy
     does not know it."""
@@ -4711,12 +4794,17 @@ def test_every_row_of_the_unscanned_table_is_held_to_what_the_closures_hold(poli
     (both,) = _unscanned_problems(policy, row("ds-store", long))
     assert both.startswith("ds-store: is in `unscanned` and in `crates`")
     # The reason must be text that says something.
-    for empty in ("", "   ", None, 5, ["why"], "glue", "x" * (kd.MIN_REASON - 1)):
+    # Padding is not a reason: the length is of the text, so spaces, tabs and newlines around four
+    # letters do not make 40 characters.
+    padded = (" " * 60 + "glue", "glue" + " " * 60, "\n" * 30 + "glue" + "\t" * 30, " " * 45)
+    for empty in ("", "   ", None, 5, ["why"], "glue", "x" * (kd.MIN_REASON - 1), *padded):
         problems = _unscanned_problems(policy, row("ds-cli", empty))
         assert len(problems) == 1 and problems[0].startswith("ds-cli: its `unscanned` reason"), (
             empty,
             problems,
         )
+        if isinstance(empty, str):  # the count it reports is the stripped one
+            assert f"reason is {len(empty.strip())} characters" in problems[0], problems
     assert _unscanned_problems(policy, row("ds-cli", long)) == []
     # A shape that is not a table, or a list that is not names.
     for key, value in (("unscanned", ["ds-cli"]), ("shipped", "ds-cli"), ("shipped", [5])):
@@ -4738,22 +4826,469 @@ def test_a_local_crate_only_another_platform_reaches_is_refused_like_the_rest(po
     assert problem.startswith("ds-freebsd-only: is compiled into ds-store and is neither scanned")
 
 
-def test_the_shipped_crates_are_the_ones_the_workflow_builds_for_release(policy, workflow_text):
-    assert kd.shipped_problems(policy["shipped"], workflow_text) == []
-    want = "cargo build --release -p ds-cli"
-    assert want in workflow_text
-    other = workflow_text.replace(want, want + " -p ds-doors")
-    (extra,) = kd.shipped_problems(policy["shipped"], other)
-    assert "builds `ds-doors` with `cargo build --release`" in extra
-    (gone,) = kd.shipped_problems(policy["shipped"], workflow_text.replace(want, "cargo build"))
-    assert "names 'ds-cli', which" in gone and "does not build" in gone
-    # A commented line is not a build.
-    commented = workflow_text.replace(want, "# " + want)
-    assert kd.shipped_problems(policy["shipped"], commented) == [gone]
-    assert kd.shipped_problems(None, workflow_text) == [
-        f"{kd.WORKFLOW_NAME} builds `ds-cli` with `cargo build --release`, which `shipped` in "
-        f"{kd.POLICY_NAME} does not name: what is compiled into the binary is held to the policy"
+def _real_shipped_problems(policy: dict) -> list[str]:
+    return kd.shipped_problems(
+        policy["shipped"],
+        kd._workflow_texts(REPO),
+        REPO,
+        sorted(policy["workspace_members"]),
+        policy["other_workspaces"],
+    )
+
+
+def test_the_shipped_crates_are_the_ones_the_workflows_compile_for_release(policy):
+    """Every file under .github/workflows is read: rust.yml builds ``ds-cli`` for release, and
+    kernel-spark.yml builds in the workspace of its own that the policy names."""
+    assert _real_shipped_problems(policy) == []
+    texts = kd._workflow_texts(REPO)
+    assert sorted(texts) == [
+        f".github/workflows/{n}" for n in ("ci.yml", "kernel-spark.yml", "release.yml", "rust.yml")
     ]
+    built, reached, refused = kd_workflow.cargo_builds(
+        texts, REPO, sorted(policy["workspace_members"]), sorted(policy["other_workspaces"])
+    )
+    assert sorted(built) == ["ds-cli"] and refused == []
+    assert reached == {"rust/ds-kernel-spark"}
+    want = "cargo build --release -p ds-cli"
+    flow = texts[kd.WORKFLOW_NAME]
+    assert want in flow
+    # Both directions, through the real files.
+    other = dict(texts, **{kd.WORKFLOW_NAME: flow.replace(want, want + " -p ds-doors")})
+    (extra,) = kd.shipped_problems(
+        policy["shipped"],
+        other,
+        REPO,
+        sorted(policy["workspace_members"]),
+        policy["other_workspaces"],
+    )
+    assert "compiles `ds-doors` with a release profile" in extra and kd.WORKFLOW_NAME in extra
+    gone = dict(texts, **{kd.WORKFLOW_NAME: flow.replace(want, "cargo build -p ds-cli")})
+    (missing,) = kd.shipped_problems(
+        policy["shipped"],
+        gone,
+        REPO,
+        sorted(policy["workspace_members"]),
+        policy["other_workspaces"],
+    )
+    assert "names 'ds-cli', which no workflow" in missing
+    # A commented line is not a build.
+    commented = dict(texts, **{kd.WORKFLOW_NAME: flow.replace(want, "# " + want)})
+    assert kd.shipped_problems(
+        policy["shipped"],
+        commented,
+        REPO,
+        sorted(policy["workspace_members"]),
+        policy["other_workspaces"],
+    ) == [missing]
+    # And an empty list is refused for what the workflow builds.
+    (unnamed,) = kd.shipped_problems(
+        None, texts, REPO, sorted(policy["workspace_members"]), policy["other_workspaces"]
+    )
+    assert unnamed == (
+        f"{kd.WORKFLOW_NAME}: job 'ds-store' step 13 (Release build) compiles `ds-cli` with a "
+        f"release profile, which `shipped` in {kd.POLICY_NAME} does not name: what is compiled "
+        f"into the binary is held to the policy"
+    )
+
+
+# The table below runs on a small tree: a virtual workspace `rust/` of ds-cli, ds-new and ds-store,
+# a second workspace `other/ws`, and a package that is in no workspace.
+
+
+def _cargo_tree(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    manifests = {
+        "rust/Cargo.toml": '[workspace]\nmembers = ["ds-cli", "ds-new", "ds-store"]\n',
+        "rust/ds-cli/Cargo.toml": '[package]\nname = "ds-cli"\nversion = "0.1.0"\n',
+        "rust/ds-new/Cargo.toml": '[package]\nname = "ds-new"\nversion = "0.1.0"\n',
+        "rust/ds-store/Cargo.toml": '[package]\nname = "ds-store"\nversion = "0.1.0"\n',
+        "other/ws/Cargo.toml": '[package]\nname = "ws"\nversion = "0.1.0"\n[workspace]\n',
+        "loose/Cargo.toml": '[package]\nname = "loose"\nversion = "0.1.0"\n',
+    }
+    for rel, text in manifests.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    return root
+
+
+_MEMBERS = ["ds-cli", "ds-new", "ds-store"]
+_ALL = set(_MEMBERS)
+
+
+def _workflow(script: str, directory: str | None = None, **step) -> str:
+    """A workflow whose one step runs ``script`` (``directory`` is the step's working-directory)."""
+    step = {"name": "build", "shell": "bash", "run": script, **step}
+    if directory is not None:
+        step["working-directory"] = directory
+    return yaml.safe_dump(
+        {"on": "push", "jobs": {"j": {"runs-on": "ubuntu-latest", "steps": [step]}}}
+    )
+
+
+def _built(tmp_path: Path, script: str, directory: str | None = None):
+    """``(packages compiled for release, problems)`` of one script, as the gate reads it."""
+    built, reached, problems = kd_workflow.cargo_builds(
+        {"w.yml": _workflow(script, directory)}, _cargo_tree(tmp_path), _MEMBERS, ["other/ws"]
+    )
+    return set(built), problems
+
+
+# A new binary crate, ``ds-new``, built for release. Every spelling the verifier of DEF-76 named
+# left the old reader (one regex for ``cargo build ... --release`` and ``-p X``) silent.
+_RELEASE_OF_NEW = [
+    ("cargo build --release -p ds-new", "rust"),
+    ("cargo build -r -p ds-new", "rust"),
+    ("cargo build --package ds-new --release", "rust"),
+    ("cargo build --package=ds-new --release", "rust"),
+    ("cargo build --profile release -p ds-new", "rust"),
+    ("cargo build --profile=release -p ds-new", "rust"),
+    ("cargo build --profile release-lto -p ds-new", "rust"),
+    ("cargo build --release -p=ds-new", "rust"),
+    ("cargo build --release -pds-new", "rust"),
+    ("cargo build -rp ds-new", "rust"),
+    ("cargo install --path ds-new", "rust"),
+    ("cargo install --locked --path rust/ds-new", None),
+    ("cargo install --path ds-new --debug", "rust-NOT"),
+    ("cargo run --release -p ds-new", "rust"),
+    ("cargo run -r -p ds-new -- --flag", "rust"),
+    ("cargo rustc --release -p ds-new -- -C opt-level=3", "rust"),
+    ("cargo +stable build --release -p ds-new", "rust"),
+    ("cargo  build   --release  -p  ds-new", "rust"),
+    ("cargo build --release \\\n  -p ds-new", "rust"),
+    ("cargo build \\\n  --release \\\n  --locked \\\n  -p ds-new", "rust"),
+    ("env CARGO_TERM_COLOR=never cargo build --release -p ds-new", "rust"),
+    ("rustup run stable cargo build --release -p ds-new", "rust"),
+    ("bash -c 'cargo build --release -p ds-new'", "rust"),
+    ('sh -c "cargo build --release -p ds-new"', "rust"),
+    ("cargo build --release -p ds-new 2>&1 | tee build.log", "rust"),
+    ('cargo build --release -p ds-new > "$LOG"', "rust"),
+    ('cargo build --release -p ds-new >> "$GITHUB_STEP_SUMMARY" 2>&1', "rust"),
+    ("cargo fetch && cargo build --release -p ds-new", "rust"),
+    ("cargo.exe build --release -p ds-new", "rust"),
+    ("/home/runner/.cargo/bin/cargo build --release -p ds-new", "rust"),
+    ("cargo build --release", "rust/ds-new"),
+    ("cargo build --release --manifest-path rust/ds-new/Cargo.toml", None),
+    ("cargo build --release --manifest-path=ds-new/Cargo.toml", "rust"),
+]
+
+
+@pytest.mark.parametrize("script, directory", _RELEASE_OF_NEW)
+def test_every_spelling_of_a_release_build_of_a_new_crate_is_read(tmp_path, script, directory):
+    """The package a release build names is found whatever the spelling, and a build that is not
+    for release names none (``--debug`` on ``install``)."""
+    packages, problems = _built(
+        tmp_path, script, directory.removesuffix("-NOT") if directory else None
+    )
+    assert problems == [], problems
+    assert packages == (set() if (directory or "").endswith("-NOT") else {"ds-new"}), script
+
+
+_BUILDS_MORE_THAN_ONE = [
+    ("cargo build --release -p ds-cli -p ds-new", "rust", {"ds-cli", "ds-new"}),
+    ("cargo build --release --workspace", "rust", _ALL),
+    ("cargo build --release --all", "rust", _ALL),
+    ("cargo build --release --workspace --exclude ds-store", "rust", {"ds-cli", "ds-new"}),
+    ("cargo build --release", "rust", _ALL),  # the root is virtual: every member
+    # `--workspace` in a member's directory is every member; without it, that member alone.
+    ("cargo build --release --workspace", "rust/ds-new", _ALL),
+    ("cargo build --release --all", "rust/ds-new", _ALL),
+    ("cargo build --release --workspace --bin ds-new", "rust", _ALL),
+    ("cargo build --release --all --exclude ds-store", "rust/ds-new", {"ds-cli", "ds-new"}),
+    ("cargo build --release", "rust/ds-new", {"ds-new"}),
+    ("cargo build -r", "rust", _ALL),
+    (
+        "cargo build --profile release",
+        None,
+        set(),
+    ),  # ... in the repository root: no workspace there
+    (
+        "cargo build --release -p ds-new && cargo build --release -p ds-cli",
+        "rust",
+        {"ds-cli", "ds-new"},
+    ),
+    (
+        "cargo build --release -p ds-store; cargo build --release -p ds-new",
+        "rust",
+        {"ds-store", "ds-new"},
+    ),
+    ("if true; then cargo build --release -p ds-new; fi", "rust", {"ds-new"}),
+]
+
+
+@pytest.mark.parametrize("script, directory, want", _BUILDS_MORE_THAN_ONE)
+def test_a_release_build_of_a_workspace_names_every_member_it_compiles(
+    tmp_path, script, directory, want
+):
+    packages, problems = _built(tmp_path, script, directory)
+    if directory is None:  # the root of the repository holds no Cargo.toml
+        assert len(problems) == 1 and "no Cargo.toml is at or above `.`" in problems[0], problems
+        return
+    assert problems == [] and packages == want, (packages, problems)
+
+
+# Commands that are not a release build of a binary of this repository: read, and compile nothing
+# for release.
+_NOT_RELEASE = [
+    "cargo build -p ds-new",
+    "cargo build --locked --frozen --offline -p ds-store -p ds-new",
+    "cargo build --profile dev -p ds-new",
+    "cargo build --profile=test -p ds-new",
+    "cargo run -p ds-new",
+    "cargo rustc -p ds-new -- --emit=mir",
+    "cargo install --path ds-new --debug",
+    "cargo test --release --workspace",
+    "cargo test --all-targets -- --nocapture 2>&1 | tee test.log",
+    "cargo clippy --release -p ds-new -- -D warnings",
+    "cargo check --release --workspace",
+    "cargo fmt --check",
+    "cargo fetch --locked",
+    "cargo tree -p ds-new",
+    "cargo metadata --format-version 1",
+    "cargo install cargo-audit",
+    "DS_GOLDEN=check cargo test -p ds-new --release",
+    "echo built; # cargo build --release -p ds-new",
+    "# cargo build --release -p ds-new",
+    "echo cargo",
+]
+
+
+@pytest.mark.parametrize("script", _NOT_RELEASE)
+def test_a_command_that_is_not_a_release_build_names_no_shipped_crate(tmp_path, script):
+    packages, problems = _built(tmp_path, script, "rust")
+    if script == "echo cargo":  # the bare word is a cargo with no subcommand: refused, not skipped
+        assert len(problems) == 1 and "it has no subcommand" in problems[0], problems
+        return
+    assert problems == [] and packages == set(), (script, packages, problems)
+
+
+# What the reader does not know is refused with the sentence that says so.
+_REFUSED = [
+    ('cargo build --release -p "$CRATE"', "is a variable or a substitution"),
+    ("cargo build --release -p ${{ matrix.crate }}", "is a variable or a substitution"),
+    ("cargo build --release -p 'ds-*'", "is not one plain crate name"),
+    ("cargo build --release -p ds-new@0.1.0", "is not one plain crate name"),
+    ("cargo build --release $FLAGS", "is a variable or a substitution"),
+    ("cargo build --release --config build.rustflags=[]", "can change what is built"),
+    ("cargo build --release -Zunstable-options", "can change what is built"),
+    ("cargo $SUB --release -p ds-new", "is not a word the gate reads"),
+    ("$CARGO build --release -p ds-new", "cargo is run through a variable"),
+    ("${CARGO} build --release -p ds-new", "cargo is run through a variable"),
+    ("cargo build --release --bin ds-new", "names a target (`--bin`, `--lib`...) and no package"),
+    ("cargo nextest run", "neither a build nor a command the gate sets aside"),
+    ("cargo zigbuild --release -p ds-new", "neither a build nor a command the gate sets aside"),
+    (
+        "cargo install --git https://example.invalid/x",
+        "can change what is built or where it comes from",
+    ),
+    ("cargo install", "names neither a crate nor `--path`"),
+    ("cargo -Z unstable-options build --release -p ds-new", "before the subcommand is not a form"),
+    ("echo don't && cargo build --release -p ds-new", "an unclosed quote"),
+    ("cd ds-new && cargo build --release", "changes directory"),
+    ("pushd ds-new; cargo build --release; popd", "changes directory"),
+    ("cargo build --release -p", "has no value"),
+    ("cargo build --release --manifest-path ../x/Cargo.toml", "is not a plain directory"),
+    ("cargo build --release --manifest-path ds-new/Other.toml", "does not name a Cargo.toml"),
+    ("cargo install --path ../loose", "is not a plain directory"),
+    ("cargo install --path ds-missing", "has no Cargo.toml with a [package] name"),
+]
+
+
+@pytest.mark.parametrize("script, why", _REFUSED)
+def test_a_cargo_command_the_reader_does_not_know_is_refused_not_skipped(tmp_path, script, why):
+    packages, problems = _built(tmp_path, script, "rust")
+    assert packages == set(), (script, packages)
+    assert len(problems) == 1, (script, problems)
+    assert (
+        "is a cargo command the gate does not read" in problems[0] and why in problems[0]
+    ), problems
+
+
+def test_the_workspace_a_build_runs_in_is_read_from_the_directory(tmp_path):
+    """A build in a workspace other than ``rust/`` is named in the policy or refused, and the
+    step's directory, the job's and the workflow's all count."""
+    root = _cargo_tree(tmp_path)
+    members, other = _MEMBERS, ["other/ws"]
+    named = kd_workflow.cargo_builds(
+        {"w.yml": _workflow("cargo build --release --locked", "other/ws")}, root, members, other
+    )
+    assert named == ({}, {"other/ws"}, [])
+    unnamed = kd_workflow.cargo_builds(
+        {"w.yml": _workflow("cargo build --release", "other/ws")}, root, members, []
+    )
+    (problem,) = unnamed[2]
+    assert (
+        "builds in the cargo workspace `other/ws`, which is not rust/ and which `other_workspaces`"
+        in problem
+    )
+    # A package that is in no workspace is its own root, and is refused like the other.
+    (loose,) = kd_workflow.cargo_builds(
+        {"w.yml": _workflow("cargo run --release", "loose")}, root, members, other
+    )[2]
+    assert "cargo workspace `loose`" in loose
+    # A directory that is not plain, or outside the repository.
+    for bad in ("..", "../x", "/abs", "rust/${{ matrix.d }}", "rust/*"):
+        (problem,) = kd_workflow.cargo_builds(
+            {"w.yml": _workflow("cargo build --release -p ds-new", bad)}, root, members, other
+        )[2]
+        assert "`working-directory`" in problem and "is not a plain directory" in problem, bad
+    # The job's and the workflow's default directory apply to a step that sets none.
+    for where in ("job", "workflow"):
+        doc = yaml.safe_load(_workflow("cargo build --release"))
+        defaults = {"run": {"working-directory": "rust/ds-new"}}
+        if where == "job":
+            doc["jobs"]["j"]["defaults"] = defaults
+        else:
+            doc["defaults"] = defaults
+        built, _, problems = kd_workflow.cargo_builds(
+            {"w.yml": yaml.safe_dump(doc)}, root, members, other
+        )
+        assert problems == [] and set(built) == {"ds-new"}, (where, built, problems)
+
+
+def test_a_shell_the_reader_does_not_know_is_refused_for_a_step_that_runs_cargo(tmp_path):
+    """PowerShell is the default shell of a Windows runner and does not continue a line with a
+    backslash: a script with one is read as bash only when it says ``shell: bash``."""
+    root = _cargo_tree(tmp_path)
+    script = "cargo build --release \\\n  -p ds-new"
+
+    def ask(shell, text=script, defaults=None):
+        step = {"run": text}
+        if shell:
+            step["shell"] = shell
+        doc = {"on": "push", "jobs": {"j": {"steps": [step], "defaults": defaults}}}
+        doc["jobs"]["j"] = {k: v for k, v in doc["jobs"]["j"].items() if v is not None}
+        return kd_workflow.cargo_builds({"w.yml": yaml.safe_dump(doc)}, root, _MEMBERS, [])
+
+    # The directory of this workflow is the repository root: name `rust` as the job default.
+    inside = {"run": {"working-directory": "rust"}}
+    built, _, problems = ask("bash", defaults=inside)
+    assert set(built) == {"ds-new"} and problems == []
+    assert (
+        set(ask("sh -e {0}", defaults=inside)[0]) == {"ds-new"}
+        and not ask("sh", defaults=inside)[2]
+    )
+    for shell in ("pwsh", "powershell", "cmd", "python", "ruby {0}"):
+        (problem,) = ask(shell, defaults=inside)[2]
+        assert f"runs cargo under `shell: {shell}`" in problem, problem
+    (continued,) = ask(None, defaults=inside)[2]
+    assert "a line continued with a backslash and sets no `shell`" in continued, continued
+    # A shell set for the job's steps counts, and one line with no continuation is read as it is.
+    (jobwide,) = ask(None, defaults={"run": {"working-directory": "rust", "shell": "pwsh"}})[2]
+    assert "runs cargo under `shell: pwsh`" in jobwide
+    built, _, problems = ask(None, "cargo build --release -p ds-new", defaults=inside)
+    assert set(built) == {"ds-new"} and problems == []
+    # A script that never says cargo is not asked which shell it runs under.
+    assert ask("pwsh", "echo hello", defaults=inside)[2] == []
+
+
+def test_an_action_that_runs_cargo_and_an_unreadable_workflow_are_refused(tmp_path):
+    root = _cargo_tree(tmp_path)
+    text = yaml.safe_dump(
+        {
+            "on": "push",
+            "jobs": {
+                "j": {
+                    "runs-on": "x",
+                    "steps": [
+                        {
+                            "uses": "actions-rs/cargo@v1",
+                            "with": {"command": "build", "args": "--release"},
+                        }
+                    ],
+                }
+            },
+        }
+    )
+    got = kd_workflow.cargo_builds({"w.yml": text}, root, _MEMBERS, [])[2]
+    assert (
+        len(got) == 1 and "runs the action `actions-rs/cargo@v1`, which runs cargo" in got[0]
+    ), got
+    got = kd_workflow.cargo_builds({"a.yml": "a: [", "b.yml": "- 1\n"}, root, _MEMBERS, [])[2]
+    assert any(p.startswith("a.yml is not valid YAML") for p in got), got
+    assert any(p.startswith("b.yml is not a mapping") for p in got), got
+    dup = "jobs:\n  j:\n    steps: []\n    steps: []\n"
+    assert "not valid YAML" in kd_workflow.cargo_builds({"c.yml": dup}, root, _MEMBERS, [])[2][0]
+
+
+@pytest.mark.parametrize("script, directory", _RELEASE_OF_NEW)
+def test_the_gate_fails_for_a_new_binary_crate_built_in_any_spelling(
+    tmp_path, policy, script, directory
+):
+    """Through ``shipped_problems`` as ``check`` calls it, with the policy's own list: ``ds-new`` is
+    compiled for release by a workflow and is not in ``shipped``, so the gate fails by name; and
+    it fails the other way when the workflow no longer builds ``ds-cli``."""
+    root = _cargo_tree(tmp_path)
+    if directory and directory.endswith("-NOT"):
+        pytest.skip("a debug install compiles nothing for release")
+    texts = {
+        ".github/workflows/rust.yml": _workflow("cargo build --release -p ds-cli", "rust"),
+        ".github/workflows/other.yml": _workflow(script, directory),
+    }
+    (problem,) = kd.shipped_problems(["ds-cli"], texts, root, _MEMBERS, {})
+    assert problem.startswith(
+        ".github/workflows/other.yml: job 'j' step 1 (build) compiles `ds-new`"
+    )
+    assert kd.shipped_problems(["ds-cli", "ds-new"], texts, root, _MEMBERS, {}) == []
+    (gone,) = kd.shipped_problems(["ds-cli", "ds-new", "ds-store"], texts, root, _MEMBERS, {})
+    assert "names 'ds-store', which no workflow" in gone
+
+
+def test_another_workflow_file_is_read_and_so_is_every_job(tmp_path):
+    root = _cargo_tree(tmp_path)
+    nested = yaml.safe_dump(
+        {
+            "on": "push",
+            "jobs": {
+                "first": {"steps": [{"run": "cargo test"}]},
+                "second": {
+                    "steps": [{"run": "cargo build --release -p ds-new"}],
+                    "defaults": {"run": {"working-directory": "rust"}},
+                },
+            },
+        }
+    )
+    got = kd.shipped_problems(["ds-cli"], {"x.yml": nested}, root, _MEMBERS, {})
+    assert any("x.yml: job 'second' step 1 (unnamed) compiles `ds-new`" in p for p in got), got
+    assert kd.shipped_problems(["ds-new"], {"x.yml": nested}, root, _MEMBERS, {}) == []
+    # Only the files with a workflow extension are read from the directory.
+    wf = root / ".github" / "workflows"
+    wf.mkdir(parents=True)
+    (wf / "a.yml").write_text(nested, encoding="utf-8")
+    (wf / "B.YAML").write_text(nested, encoding="utf-8")
+    (wf / "notes.txt").write_text("cargo build --release -p ds-new", encoding="utf-8")
+    assert sorted(kd._workflow_texts(root)) == [
+        ".github/workflows/B.YAML",
+        ".github/workflows/a.yml",
+    ]
+
+
+def test_the_other_workspaces_table_is_held_to_what_the_workflows_do(tmp_path):
+    root = _cargo_tree(tmp_path)
+    long = "x" * kd.MIN_REASON
+    flow = {"w.yml": _workflow("cargo build --release", "other/ws")}
+    clean = {"w.yml": _workflow("cargo build --release -p ds-cli", "rust")}
+
+    def ask(texts, other, shipped=("ds-cli",)):
+        return kd.shipped_problems(list(shipped), texts, root, _MEMBERS, other)
+
+    assert ask(flow, {"other/ws": long}, shipped=()) == []
+    # Unnamed: refused, with the directory.
+    (unnamed,) = ask(flow, {}, shipped=())
+    assert "`other/ws`" in unnamed and "`other_workspaces` of the policy does not name" in unnamed
+    # Stale: no workflow builds in it, or it has no Cargo.toml.
+    (stale,) = ask(clean, {"other/ws": long})
+    assert stale == (
+        f"other/ws: `other_workspaces` in {kd.POLICY_NAME} names it, but no workflow builds in it "
+        f"any more; remove it"
+    )
+    got = ask(clean, {"nowhere": long})
+    assert any("names it, but it has no Cargo.toml" in p for p in got), got
+    # A reason that says nothing, and a table that is not one.
+    for reason in ("", "glue", " " * 60 + "glue", None, 5):
+        (weak,) = ask(flow, {"other/ws": reason}, shipped=())
+        assert weak.startswith("other/ws: its `other_workspaces` reason is not text of"), reason
+    (shape,) = ask(clean, ["other/ws"])
+    assert shape == f"`other_workspaces` in {kd.POLICY_NAME} is not a table of directory to reason"
 
 
 def test_check_reads_the_local_crates_of_the_closures(policy, scanner, tmp_path, monkeypatch):
@@ -4772,7 +5307,7 @@ def test_check_reads_the_local_crates_of_the_closures(policy, scanner, tmp_path,
         text.replace("shipped: [ds-cli]", "shipped: []"), encoding="utf-8"
     )
     problems = kd.check(repo, scanner=scanner)
-    assert any("builds `ds-cli` with `cargo build --release`" in p for p in problems), problems
+    assert any("compiles `ds-cli` with a release profile" in p for p in problems), problems
 
 
 @needs_cargo

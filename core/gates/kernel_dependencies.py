@@ -69,8 +69,8 @@ crate lives, which finds a form the manifest reading does not know.
 
 A kernel crate is also every local crate it links: a path dependency is compiled into it, and a line
 added to ``ds-authority`` runs inside ``ds-checks`` and ``ds-spool``. So ``closure_problems`` requires
-each workspace crate in the closure of a kernel crate, or of a ``shipped`` crate (one the workflow
-builds with ``cargo build --release -p <crate>``), to be a ``crates`` entry, whose source is scanned,
+each workspace crate in the closure of a kernel crate, or of a ``shipped`` crate (one a ``cargo``
+command of a workflow compiles with a release profile: ``shipped_problems``), to be a ``crates`` entry, whose source is scanned,
 or a row of ``unscanned``, with the reason it may use what it uses. A crate that is neither, a row
 for a crate that is scanned, absent, or reached by nothing, and a reason that is not text of
 ``MIN_REASON`` characters, fail. The reasons are the operator's classification: the source of an
@@ -643,27 +643,60 @@ def closure_problems(
     return problems
 
 
-_RELEASE_BUILD = re.compile(r"(?m)^[^#\n]*\bcargo build\b[^\n]*--release[^\n]*$")
+def shipped_problems(
+    shipped: Any,
+    workflows: dict[str, str],
+    repo_root: Path,
+    members: list[str],
+    other_workspaces: Any = None,
+) -> list[str]:
+    """The crates the workflows compile with a release profile are the policy's ``shipped``, compared
+    in both directions, and every other workspace a workflow builds in is named in
+    ``other_workspaces`` (a row no workflow reaches is stale).
 
-
-def shipped_problems(shipped: Any, workflow_text: str) -> list[str]:
-    """The crates the workflow builds with ``cargo build --release -p <crate>`` are the policy's
-    ``shipped``, no more and no fewer: the list of what is compiled into the binary is the
-    workflow's, not a second opinion."""
-    built: set[str] = set()
-    for line in _RELEASE_BUILD.findall(workflow_text):
-        built |= set(re.findall(r"(?:^|\s)-p (\S+)", line))
+    ``workflows`` is the text of every file under ``.github/workflows``. A ``cargo`` command that
+    builds, installs or runs code is read to the packages it compiles (``kernel_workflow.cargo_builds``
+    lists the spellings and what is set aside) or refused as a form not read; it is never skipped.
+    The list of what is compiled into the binary is the workflows', not a second opinion."""
+    problems: list[str] = []
+    if other_workspaces is None:
+        other_workspaces = {}
+    if not isinstance(other_workspaces, dict):
+        problems.append(
+            f"`other_workspaces` in {POLICY_NAME} is not a table of directory to reason"
+        )
+        other_workspaces = {}
+    built, reached, refused = kernel_workflow.cargo_builds(
+        workflows, repo_root, members, sorted(str(d) for d in other_workspaces)
+    )
+    problems += refused
     listed = set(shipped) if isinstance(shipped, list) else set()
-    problems = [
-        f"{WORKFLOW_NAME} builds `{c}` with `cargo build --release`, which `shipped` in "
-        f"{POLICY_NAME} does not name: what is compiled into the binary is held to the policy"
-        for c in sorted(built - listed)
-    ]
-    problems += [
-        f"`shipped` in {POLICY_NAME} names '{c}', which {WORKFLOW_NAME} does not build with "
-        f"`cargo build --release -p {c}`; remove it"
-        for c in sorted(listed - built)
-    ]
+    for crate in sorted(set(built) - listed):
+        problems.append(
+            f"{built[crate][0]} compiles `{crate}` with a release profile, which `shipped` in "
+            f"{POLICY_NAME} does not name: what is compiled into the binary is held to the policy"
+        )
+    for crate in sorted(listed - set(built)):
+        problems.append(
+            f"`shipped` in {POLICY_NAME} names '{crate}', which no workflow under "
+            f"{kernel_workflow.WORKFLOWS_DIR.as_posix()} compiles with a release profile; remove it"
+        )
+    for directory, reason in sorted(other_workspaces.items(), key=lambda item: str(item[0])):
+        manifest = repo_root / str(directory) / "Cargo.toml"
+        if directory not in reached:
+            problems.append(
+                f"{directory}: `other_workspaces` in {POLICY_NAME} names it, but no workflow "
+                f"builds in it any more; remove it"
+            )
+        if not manifest.is_file():
+            problems.append(
+                f"{directory}: `other_workspaces` in {POLICY_NAME} names it, but it has no Cargo.toml"
+            )
+        if not isinstance(reason, str) or len(reason.strip()) < MIN_REASON:
+            problems.append(
+                f"{directory}: its `other_workspaces` reason is not text of {MIN_REASON} "
+                f"characters; say why a build there is not the shipped binary"
+            )
     return problems
 
 
@@ -1803,6 +1836,19 @@ def _dependency_path_problems(
 # --- the CI workflow: see core.gates.kernel_workflow ---------------------------------------------
 
 WORKFLOW = kernel_workflow.WORKFLOW
+
+
+def _workflow_texts(repo_root: Path) -> dict[str, str]:
+    """Every file of ``.github/workflows``, by repository-relative name."""
+    directory = repo_root / kernel_workflow.WORKFLOWS_DIR
+    files = [p for p in directory.glob("*") if p.is_file()] if directory.is_dir() else []
+    return {
+        (kernel_workflow.WORKFLOWS_DIR / p.name).as_posix(): p.read_text(encoding="utf-8")
+        for p in sorted(files)
+        if p.suffix.lower() in (".yml", ".yaml")
+    }
+
+
 WORKFLOW_NAME = kernel_workflow.WORKFLOW_NAME
 workflow_problems = kernel_workflow.workflow_problems
 
@@ -1857,9 +1903,16 @@ def check(
             policy["targets"],
             policy.get("ci_job", kernel_workflow.CI_JOB),
             (policy.get("workflow") or {}).get("steps"),
-        ) + shipped_problems(policy.get("shipped"), text)
+        )
     else:
         flow = [f"{WORKFLOW_NAME} does not exist"]
+    flow += shipped_problems(
+        policy.get("shipped"),
+        _workflow_texts(repo_root),
+        repo_root,
+        sorted(members),
+        policy.get("other_workspaces"),
+    )
     return evaluate(policy, observed, source) + flow
 
 

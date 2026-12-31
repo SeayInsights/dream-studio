@@ -18,7 +18,11 @@ def patterns() -> list[str]:
 
 
 def test_the_patterns_are_the_workflows_pull_request_paths(patterns):
-    assert "rust/**" in patterns and ".github/workflows/rust.yml" in patterns
+    # The workflow's own file and every other workflow (the kernel dependency gate reads them all
+    # for the cargo commands that compile the shipped binary) are watched, by one glob.
+    assert "rust/**" in patterns and ".github/workflows/**" in patterns
+    workflows = [".github/workflows/rust.yml", ".github/workflows/ci.yml"]
+    assert triggers(workflows, patterns) == workflows
     assert patterns[-1] == "!rust/**/*.md"
 
 
