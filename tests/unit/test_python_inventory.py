@@ -22,6 +22,7 @@ import yaml
 from core.gates import python_inventory as pi
 from core.gates import python_inventory_plan as plan
 from core.gates import python_inventory_rust as rs
+from tests.unit import event_producers as ep
 
 REPO = Path(__file__).resolve().parents[2]
 NOWHERE = Path("/no-such-repository-root")
@@ -1792,16 +1793,19 @@ def test_the_lock_must_match_what_requirements_txt_asks_for():
 
 
 # ---------------------------------------------------------------------------------------------------
-# DEF-61: a registered event type has a producer, or says why it has none
+# DEF-61 / DEF-75: a registered event type has a producer, or says why it has none
 # ---------------------------------------------------------------------------------------------------
 #
 # A registered type is a parity surface: a route in ``rust/ds-events/routes.json``, a ROUTE vector in
 # ``kernel/spark/vectors.tsv`` and, for a type with required keys, a row of
 # ``rust/ds-spool/required_keys.json`` all have to be ported and kept equal to the Python registry.
 # After the hook-era emitters were deleted, types nothing writes stayed registered, and the port would
-# have carried them for no reason. A producer is a quoted literal of the type, or a reference to the
-# enum member that carries it, in a source file that is not a declaration of the types, a test, a
-# golden or a document, on a line that is not a read (a query, a comparison, a membership test).
+# have carried them for no reason.
+#
+# A PRODUCER IS A CALL THAT EMITS, in code a non-test entry point reaches (``tests/unit/event_producers.py``
+# says exactly what counts, in Python and in Rust). DEF-61 counted a quoted name on a line that was not
+# a read, and a docstring, a trailing comment, a set literal, a dict key, a ``.get``, a ``match`` arm, a
+# Rust test module, the one writer a test calls and a file under ``docs/`` each defeated it.
 
 _NO_EMITTER = (
     "no emit site remains in the tracked tree: its emitter was deleted with the hook-era modules "
@@ -1891,9 +1895,7 @@ PRODUCERLESS_EVENT_TYPES = {
     "audit.improvement_found": _NO_EMITTER,
     "quality.score.recorded": _NO_EMITTER,
     "system.hook.finding.created": _NO_EMITTER,
-    # DEF-75: types whose only writers were functions that only tests called. (The old guard still
-    # counts system.session.recorded and .closed as produced, because the workflow-pattern analyzer
-    # names them in a constant; the reachability-aware guard that follows names them here.)
+    # DEF-75: the eight types whose only writers were functions that only tests called.
     "research.cache_stored": _writer_gone("cache_research", _NOT_READ),
     "skill.executed": _writer_gone("log_skill_execution", _NOT_READ),
     "system.hook.execution.logged": _writer_gone(
@@ -1903,7 +1905,71 @@ PRODUCERLESS_EVENT_TYPES = {
         "insert_approach, through capture_approach", _NOT_READ
     ),
     "system.project_stats.updated": _writer_gone("update_project_stats", _NOT_READ),
+    "system.session.recorded": _writer_gone(
+        "insert_session", "the DuckDB sessions view and the workflow-pattern analyzer still read it"
+    ),
+    "system.session.closed": _writer_gone(
+        "end_session", "the DuckDB sessions view and the workflow-pattern analyzer still read it"
+    ),
     "system.lesson.captured": _writer_gone("insert_lesson", _NOT_READ),
+    # DEF-75: types the reachability-aware guard shows were never produced by shipped code.
+    "agent.execution.completed": (
+        "no code emits it: the only literals outside the declarations are in the SPARK golden "
+        "events and in rust/ds-kernel-spark/src/spark/probe.rs, a #[cfg(test)] module; retire it "
+        "with its route and vector (DEF-73)"
+    ),
+    "execution.started": (
+        "core/event_store/legacy_bridge.py returns it only for a legacy activity whose status is "
+        "started, pending or in_progress, and its two callers (core/config/state.py) pass status "
+        "completed; nothing emits it; retire it with its route and vector (DEF-73)"
+    ),
+    "execution.failed": (
+        "core/event_store/legacy_bridge.py returns it only for a legacy activity whose status is "
+        "failed, and its two callers (core/config/state.py) pass status completed; nothing emits "
+        "it; retire it with its route and vector (DEF-73)"
+    ),
+    "finding.recorded": (
+        "record_finding is called only by persist_security_findings (core/projects/intake.py), "
+        "which nothing calls; the security_events readers remain; delete the dead chain and "
+        "retire the type, or give it a caller (DEF-73)"
+    ),
+    "finding.status_changed": (
+        "set_finding_status is called only by finalize_adjudications (core/projects/delta.py), "
+        "which only tests call; the security_events readers remain; delete the dead chain and "
+        "retire the type, or give it a caller (DEF-73)"
+    ),
+    "skill.invoked": (
+        "the only dict carrying it is core/eval/runner_process.py's synthetic transcript events, "
+        "which an eval scores and nothing writes to the store; the hook emitter that wrote it "
+        "was deleted; retire it with its route and vector (DEF-73)"
+    ),
+}
+
+#: Types a call emits without spelling them in the call: the call takes the name from a table or a
+#: function that holds it. Each row names the file and the symbol that holds the type, and why; the
+#: test fails when the symbol is gone, no longer holds the type, or is used by nothing reachable, and
+#: when the type gains a direct producer (the row is then stale). This is how an intentional dynamic
+#: producer is declared. A type built with no literal at all (an f-string, ``getattr`` on the enum)
+#: needs a function returning it: declare that function.
+DYNAMIC_EVENT_PRODUCERS = {
+    "work_order.review_requested": (
+        "core/work_orders/mutations.py",
+        "_ADVANCE_EVENTS",
+        "advance_work_order emits _ADVANCE_EVENTS[to]; the table is the one place the three names "
+        "are spelled, so no emit call carries the literal",
+    ),
+    "work_order.pushed": (
+        "core/work_orders/mutations.py",
+        "_ADVANCE_EVENTS",
+        "advance_work_order emits _ADVANCE_EVENTS[to]; the table is the one place the three names "
+        "are spelled, so no emit call carries the literal",
+    ),
+    "work_order.ci_failed": (
+        "core/work_orders/mutations.py",
+        "_ADVANCE_EVENTS",
+        "advance_work_order emits _ADVANCE_EVENTS[to]; the table is the one place the three names "
+        "are spelled, so no emit call carries the literal",
+    ),
 }
 
 #: Retired by DEF-61: no producer, no reader. Registering one again is a decision, not an accident.
@@ -1913,53 +1979,6 @@ RETIRED_EVENT_TYPES = (
     "security.finding.resolved",
     "decision.recorded",
 )
-
-_EVENT_DECLARATION_FILES = (
-    "config/event_type_registry",
-    "canonical/events/types",
-    "core/events/types.py",
-)
-_EVENT_NOT_PRODUCTION = re.compile(r"(^|/)(tests?|golden)/")
-_EVENT_SOURCE_SUFFIXES = (
-    ".py",
-    ".rs",
-    ".sh",
-    ".ps1",
-    ".cmd",
-    ".js",
-    ".ts",
-    ".yml",
-    ".yaml",
-    ".tmpl",
-    ".j2",
-    ".toml",
-)
-_EVENT_NOT_A_WRITE = re.compile(r"WHERE |SELECT |==|!=| IN \(|LIKE |startswith|^\s*(#|//|--)")
-
-
-def _event_types_without_producer(
-    registered: set[str], members: dict[str, list[str]], files: dict[str, str]
-) -> list[str]:
-    """The registered types that no production source file writes (see the section header)."""
-    lines: list[str] = []
-    for path, text in files.items():
-        if _EVENT_NOT_PRODUCTION.search(path) or path.startswith(
-            ("docs/", "canonical/python-removal")
-        ):
-            continue
-        if path.startswith(_EVENT_DECLARATION_FILES):
-            continue
-        if not (path.endswith(_EVENT_SOURCE_SUFFIXES) or path.startswith("templates/")):
-            continue
-        lines.extend(ln for ln in text.splitlines() if not _EVENT_NOT_A_WRITE.search(ln))
-    haystack = "\n".join(lines)
-    missing = []
-    for event_type in sorted(registered):
-        needles = [rf"[\"']{re.escape(event_type)}[\"']"]
-        needles += [rf"\.{re.escape(m)}\b" for m in members.get(event_type, ())]
-        if not any(re.search(n, haystack) for n in needles):
-            missing.append(event_type)
-    return missing
 
 
 def _event_members() -> dict[str, list[str]]:
@@ -1982,15 +2001,50 @@ def _registered_event_types() -> set[str]:
 
 
 def _tracked_event_sources() -> dict[str, str]:
+    """Every tracked Python and Rust source (and pyproject.toml, which names the console scripts)."""
     out: dict[str, str] = {}
     for path in _git_ls("*"):
-        if not (path.endswith(_EVENT_SOURCE_SUFFIXES) or path.startswith("templates/")):
+        if not (path.endswith((".py", ".rs")) or path == "pyproject.toml"):
             continue
         try:
             out[path] = (REPO / path).read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
     return out
+
+
+def _event_producer_problems(
+    registered: set[str],
+    members: dict[str, list[str]],
+    files: dict[str, str],
+    producerless: dict[str, str],
+    retired: tuple[str, ...],
+    declared: dict[str, tuple[str, str, str]],
+) -> list[str]:
+    """Everything wrong with the registry against the source, one sentence each; empty when right."""
+    problems = []
+    produced = ep.producers(registered, members, files, declared)
+    unexplained = sorted(registered - set(produced) - set(producerless))
+    if unexplained:
+        problems.append(
+            f"registered with no producer and no reason: {unexplained}. Add the emit site, or "
+            "retire the type from config/event_type_registry_entries_*.py, canonical/events/"
+            "types_*.py, rust/ds-events/routes.json, rust/ds-spool/required_keys.json and "
+            "kernel/spark/vectors.tsv."
+        )
+    stale = sorted(t for t in producerless if t in produced or t not in registered)
+    if stale:
+        problems.append(
+            f"named as producerless but now produced or no longer registered: {stale}; remove the row"
+        )
+    short = sorted(t for t, reason in producerless.items() if len(reason) <= 40)
+    if short:
+        problems.append(f"a producerless row whose reason says nothing: {short}")
+    again = sorted(set(retired) & registered)
+    if again:
+        problems.append(f"a retired event type is registered again: {again}")
+    problems += ep.check_declarations(declared, files, registered, members)
+    return problems
 
 
 def test_every_registered_event_type_has_a_producer_or_a_named_reason():
@@ -2000,20 +2054,15 @@ def test_every_registered_event_type_has_a_producer_or_a_named_reason():
     assert len(registered) > 100, "the registry read was a stub, not the registry"
     files = _tracked_event_sources()
     assert len(files) > 1000, "the walk reached a stub, not the repository"
-    producerless = set(_event_types_without_producer(registered, _event_members(), files))
-
-    unexplained = sorted(producerless - set(PRODUCERLESS_EVENT_TYPES))
-    assert not unexplained, (
-        f"registered with no producer and no reason: {unexplained}. Add the emit site, or retire "
-        "the type from config/event_type_registry_entries_*.py, canonical/events/types_*.py, "
-        "rust/ds-events/routes.json, rust/ds-spool/required_keys.json and kernel/spark/vectors.tsv."
+    problems = _event_producer_problems(
+        registered,
+        _event_members(),
+        files,
+        PRODUCERLESS_EVENT_TYPES,
+        RETIRED_EVENT_TYPES,
+        DYNAMIC_EVENT_PRODUCERS,
     )
-    stale = sorted(set(PRODUCERLESS_EVENT_TYPES) - producerless)
-    assert (
-        not stale
-    ), f"named as producerless but now produced or no longer registered: {stale}; remove the row"
-    assert all(len(reason) > 40 for reason in PRODUCERLESS_EVENT_TYPES.values())
-    assert not set(RETIRED_EVENT_TYPES) & registered, "a retired event type is registered again"
+    assert not problems, "\n".join(problems)
 
 
 def test_a_retired_event_type_leaves_no_route_vector_or_required_key():
@@ -2033,42 +2082,277 @@ def test_a_retired_event_type_leaves_no_route_vector_or_required_key():
     assert set(required) <= registered
 
 
-def _planted_tree(extra: dict[str, str] | None = None) -> dict[str, str]:
-    files = {
-        "core/emit.py": 'emit(event_type="planted.produced.type", payload={})\n',
-        "core/members.py": "emit(EventType.PLANTED_MEMBER)\n",
+_T = "planted.orphan.type"
+_MEMBERS = {_T: ["PLANTED_ORPHAN"]}
+
+#: Each of these names the type and none of them emits it. Every one defeated the DEF-61 guard or is
+#: the next thing that would: prose, a read, a dispatch table, a test, a document, a writer nothing
+#: calls.
+_PY_EVENT_MENTIONS = {
+    "module docstring": f'"""Emits "{_T}" when done."""\n',
+    "function docstring": f'def f():\n    """emits \'{_T}\'"""\n',
+    "multi-line docstring": f'def f():\n    """\n    Emits "{_T}".\n    """\n',
+    "docstring quoting an insert": (
+        f'"""Writes INSERT INTO events (k) VALUES (\'{_T}\')."""\n\n\ndef f():\n    pass\n'
+    ),
+    "comment line": f'# emit("{_T}")\n',
+    "trailing comment": f'x = 1  # emit("{_T}")\n',
+    "membership in a tuple": f'if et in ("{_T}",):\n    pass\n',
+    "set literal": f'KNOWN = {{"{_T}"}}\n',
+    "list assigned to a name": f'TYPES = ["{_T}"]\n',
+    "export list": f'__all__ = ["{_T}"]\n',
+    "dict key": f'HANDLERS = {{"{_T}": handle}}\n',
+    "dict .get": f'h = handlers.get("{_T}")\n',
+    "match arm": f'match et:\n    case "{_T}":\n        pass\n',
+    "comparison": f'if et == "{_T}":\n    pass\n',
+    "sql read, lower case": f"q = \"select * from e where event_type = '{_T}'\"\n",
+    "sql read, upper case": f"q = \"SELECT count(*) FROM e WHERE event_type='{_T}'\"\n",
+    "log line": f'logger.info("{_T}")\n',
+    "a read helper": f'rows = query_events(event_type="{_T}")\n',
+    "a status lookup inside an emit": f'emit(status_for("{_T}"))\n',
+    "a constructor that is not an event": f'spec = ExpectedEvent(event_type="{_T}")\n',
+    "enum member read": "ok = et == EventType.PLANTED_ORPHAN\n",
+    "a writer nothing calls": f'def writer():\n    emit("{_T}")\n',
+    "a writer only a dead writer calls": (
+        f'def inner():\n    emit("{_T}")\n\n\ndef outer():\n    inner()\n'
+    ),
+    "a writer only its re-export names": (
+        f'def writer():\n    emit("{_T}")\n\n\n__all__ = ["writer"]\n'
+    ),
+    "a writer only imported": (f'from core.x import writer\n\n\ndef writer():\n    emit("{_T}")\n'),
+}
+_PY_EVENT_MENTION_PATHS = {
+    "in a tests directory": "tests/unit/test_x.py",
+    "in a test_ file outside tests": "core/gates/test_isolation.py",
+    "in conftest": "core/conftest.py",
+    "in a golden directory": "rust/ds-events/tests/golden/g.py",
+    "in docs": "docs/reference/example.py",
+    "in the python-removal inventory": "canonical/python-removal/shards/x.py",
+    "in a registry declaration": "config/event_type_registry_entries_ai.py",
+    "in the enum declaration": "canonical/events/types_enum.py",
+    "in the constants declaration": "core/events/types.py",
+}
+_RUST_EVENT_MENTIONS = {
+    "line comment": f'// emit_and_tick(env, "{_T}")\nfn f() {{}}\n',
+    "doc comment": f'/// emit_and_tick(env, "{_T}")\nfn f() {{}}\n',
+    "block comment": f'/* emit_and_tick(env, "{_T}") */\nfn f() {{}}\n',
+    "text of another string": f'fn f() {{ let s = "emit_and_tick(env, \\"{_T}\\")"; }}\n',
+    "match arm": f'fn f(t: &str) {{ match t {{ "{_T}" => 1, _ => 0 }}; }}\n',
+    "comparison": f'fn f(t: &str) -> bool {{ t == "{_T}" }}\n',
+    "contains": f'fn f(v: &[&str]) -> bool {{ v.contains(&"{_T}") }}\n',
+    "matches!": f'fn f(t: &str) -> bool {{ matches!(t, "{_T}") }}\n',
+    "array of names": f'const TYPES: &[&str] = &["{_T}"];\n',
+    "a struct literal named like an emitter": (
+        f'fn f() {{ let e = emit_args {{ kind: "{_T}" }}; }}\n'
+    ),
+    "assert": f'fn f(t: &str) {{ assert_eq!(t, "{_T}"); }}\n',
+    "cfg(test) module": f'#[cfg(test)]\nmod t {{\n    fn a() {{ emit_and_tick(env, "{_T}"); }}\n}}\n',
+    "cfg(test) module, more attributes": (
+        f'#[cfg(test)]\n#[allow(dead_code)]\nmod t {{\n    fn a() {{ emit(env, "{_T}"); }}\n}}\n'
+    ),
+    "#[test] function": f'#[test]\nfn a() {{\n    emit_and_tick(env, "{_T}");\n}}\n',
+}
+_RUST_EVENT_MENTION_PATHS = {
+    "in a tests directory": "rust/ds-x/tests/a.rs",
+    "in a benches directory": "rust/ds-x/benches/a.rs",
+    "in an examples directory": "rust/ds-x/examples/a.rs",
+}
+
+
+def _planted(files: dict[str, str]) -> list[str]:
+    return sorted(ep.producers({_T}, _MEMBERS, files))
+
+
+def test_a_mention_of_an_event_type_is_not_a_producer_of_it():
+    """The type is in the registry and every file below names it; none of them emits it, so the
+    guard must still call it producerless. This is the DEF-61 guard's hole, form by form."""
+    leaks = []
+    for form, text in _PY_EVENT_MENTIONS.items():
+        if _planted({"core/x.py": text}):
+            leaks.append(f"python: {form}")
+    emit = f'emit("{_T}")\n'
+    for form, path in _PY_EVENT_MENTION_PATHS.items():
+        if _planted({path: emit}):
+            leaks.append(f"python: {form}")
+    for form, text in _RUST_EVENT_MENTIONS.items():
+        if _planted({"rust/ds-x/src/a.rs": text}):
+            leaks.append(f"rust: {form}")
+    rust_emit = f'fn f() {{ emit_and_tick(env, "{_T}"); }}\n'
+    for form, path in _RUST_EVENT_MENTION_PATHS.items():
+        if _planted({path: rust_emit}):
+            leaks.append(f"rust: {form}")
+    # A module only a #[cfg(test)] declaration pulls in is a test file, whatever its name.
+    out_of_line = {
+        "rust/ds-x/src/lib.rs": "#[cfg(test)]\nmod probe;\n",
+        "rust/ds-x/src/probe.rs": rust_emit,
     }
-    files.update(extra or {})
-    return files
+    if _planted(out_of_line):
+        leaks.append("rust: a file only a #[cfg(test)] mod declaration includes")
+    assert not leaks, f"counted as a producer though it only mentions the type: {leaks}"
 
 
-def test_a_planted_producerless_event_type_is_reported_and_a_produced_one_is_not():
-    registered = {"planted.produced.type", "planted.member.type", "planted.orphan.type"}
-    members = {"planted.member.type": ["PLANTED_MEMBER"]}
-    found = _event_types_without_producer(registered, members, _planted_tree())
-    assert found == ["planted.orphan.type"]
-    # The same orphan, once something emits it, is no longer reported.
-    files = _planted_tree({"core/fix.py": 'emit(event_type="planted.orphan.type")\n'})
-    assert _event_types_without_producer(registered, members, files) == []
+#: Each of these emits the type, so the guard must count it. A guard that refuses everything passes
+#: the test above; this is the other half.
+_PY_EVENT_EMITS = {
+    "emit at the top of a module": f'emit("{_T}")\n',
+    "a function main calls": f'def w():\n    emit("{_T}")\n\n\ndef main():\n    w()\n',
+    "a function a route calls": (
+        f'@app.post("/x")\ndef h():\n    w()\n\n\ndef w():\n    emit("{_T}")\n'
+    ),
+    "a method called through an attribute": (
+        f'class A:\n    def w(self):\n        emit("{_T}")\n\n\nA().w()\n'
+    ),
+    "a method of a subclass the framework calls": (
+        f'class A(Base):\n    def handle(self):\n        emit("{_T}")\n'
+    ),
+    "the event_type of an envelope": f'e = CanonicalEventEnvelope(event_type="{_T}")\n',
+    "an enum member's value": "emit(EventType.PLANTED_ORPHAN.value)\n",
+    "an enum member's value, as a keyword": (
+        "CanonicalEventEnvelope(event_type=EventType.PLANTED_ORPHAN.value)\n"
+    ),
+    "a conditional of types": f'emit("{_T}" if ok else "other.type")\n',
+    "a keyword of an emitting call": f'_try_emit_canonical(event_type="{_T}", payload={{}})\n',
+    "an emitter named for what it does": f'_emit_event(conn, "{_T}", {{}})\n',
+    "a dict held in a name and written": (
+        f'ev = {{"event_type": "{_T}", "payload": {{}}}}\n_write_to_dual_canonical(ev)\n'
+    ),
+    "an insert into an events table": (
+        f"conn.execute(\"INSERT INTO security_events (event_kind) VALUES ('{_T}')\")\n"
+    ),
+    "a function reached through a renamed import": (
+        f"from core.w import writer as _w\n\n\ndef main():\n    _w()\n\n\n"
+        f'def writer():\n    emit("{_T}")\n'
+    ),
+    "a function reached through getattr": (
+        f'getattr(m, "writer")()\n\n\ndef writer():\n    emit("{_T}")\n'
+    ),
+}
+_RUST_EVENT_EMITS = {
+    "emit_and_tick": f'fn f() {{ emit_and_tick(env, "{_T}", &id); }}\n',
+    "emit::envelope": f'fn f() {{ let e = emit::envelope(env, "{_T}", json!({{}})); }}\n',
+    "an event_type entry": f'fn f() {{ let s = ("event_type", "{_T}"); }}\n',
+    "after a cfg(test) module has closed": (
+        f'#[cfg(test)]\nmod t {{\n    fn a() {{}}\n}}\n\nfn f() {{ emit_and_tick(env, "{_T}"); }}\n'
+    ),
+    "after an attribute that is not a test": (
+        f'#[derive(Clone)]\nstruct S;\n\nfn f() {{ emit_and_tick(env, "{_T}"); }}\n'
+    ),
+}
 
 
-def test_only_a_write_in_production_source_counts_as_a_producer():
-    registered = {"planted.orphan.type"}
-    literal = 'event_type="planted.orphan.type"\n'
-    not_producers = {
-        "tests/unit/test_x.py": literal,
-        "rust/ds-events/tests/golden/g.rs": literal,
-        "docs/reference/events.md": literal,
-        "config/event_type_registry_entries_ai.py": literal,
-        "canonical/events/types_enum.py": literal,
-        "core/events/types.py": literal,
-        "core/reader.py": "SELECT * FROM e WHERE event_type = 'planted.orphan.type'\n",
-        "core/compare.py": 'if event_type == "planted.orphan.type":\n',
-        "core/note.py": '# "planted.orphan.type" was emitted here\n',
-        "rust/ds-x/src/r.rs": '    // emit("planted.orphan.type")\n',
+def test_an_emit_is_a_producer_in_every_form_it_takes():
+    missed = []
+    for form, text in _PY_EVENT_EMITS.items():
+        if _planted({"core/x.py": text}) != [_T]:
+            missed.append(f"python: {form}")
+    for form, text in _RUST_EVENT_EMITS.items():
+        if _planted({"rust/ds-x/src/a.rs": text}) != [_T]:
+            missed.append(f"rust: {form}")
+    # A console script names a function no code calls.
+    scripts = {
+        "pyproject.toml": '[project.scripts]\nds = "core.x:go"\n',
+        "core/x.py": f'def go():\n    emit("{_T}")\n',
     }
-    for path, text in not_producers.items():
-        found = _event_types_without_producer(registered, {}, {path: text})
-        assert found == ["planted.orphan.type"], path
-    for path in ("core/w.py", "rust/ds-x/src/w.rs", "templates/hook.sh"):
-        assert _event_types_without_producer(registered, {}, {path: literal}) == [], path
+    if _planted(scripts) != [_T]:
+        missed.append("python: a function a console script names")
+    assert not missed, f"emits the type and was not counted: {missed}"
+
+
+def test_a_producer_says_where_it_is():
+    found = ep.producers({_T}, _MEMBERS, {"core/x.py": f'\n\nemit("{_T}")\n'})
+    assert found == {_T: {"core/x.py:3"}}
+    found = ep.producers({_T}, _MEMBERS, {"rust/ds-x/src/a.rs": f'fn f() {{ emit(env, "{_T}"); }}'})
+    assert found == {_T: {"rust/ds-x/src/a.rs"}}
+
+
+_VERDICT_FILES = {"core/emit.py": f'emit("{_T}")\n'}
+
+
+def _verdict(**changes):
+    args = {
+        "registered": {_T},
+        "members": _MEMBERS,
+        "files": _VERDICT_FILES,
+        "producerless": {},
+        "retired": (),
+        "declared": {},
+    }
+    args.update(changes)
+    return _event_producer_problems(**args)
+
+
+def test_the_verdict_names_each_way_the_registry_and_the_source_disagree():
+    assert _verdict() == []
+    reason = "a reason long enough to say something about the type"
+    orphan = "planted.second.orphan"
+
+    # A registered type nothing emits, and no row for it.
+    unexplained = _verdict(registered={_T, orphan})
+    assert len(unexplained) == 1 and "no producer and no reason" in unexplained[0]
+    assert orphan in unexplained[0]
+    # ... with the row, it passes.
+    assert _verdict(registered={_T, orphan}, producerless={orphan: reason}) == []
+
+    # A row for a type that is produced (the row is stale), and a row for an unregistered type.
+    produced = _verdict(producerless={_T: reason})
+    assert len(produced) == 1 and "now produced" in produced[0]
+    unregistered = _verdict(producerless={orphan: reason})
+    assert len(unregistered) == 1 and "no longer registered" in unregistered[0]
+
+    # A row whose reason says nothing.
+    empty = _verdict(registered={_T, orphan}, producerless={orphan: "todo"})
+    assert len(empty) == 1 and "says nothing" in empty[0]
+
+    # A retired type that is registered again.
+    again = _verdict(retired=(_T,))
+    assert len(again) == 1 and "registered again" in again[0]
+
+
+_DECLARED_FILES = {
+    "core/w.py": 'TABLE = {"in_review": "planted.orphan.type"}\n\n\n'
+    'def advance(to):\n    emit(TABLE[to])\n\n\ndef main():\n    advance("in_review")\n',
+}
+_DECLARATION = (_T, ("core/w.py", "TABLE", "advance emits TABLE[to]; the table spells the name"))
+
+
+def test_a_dynamic_producer_is_declared_with_the_symbol_that_holds_the_type():
+    kwargs = {"files": _DECLARED_FILES, "registered": {_T}, "members": _MEMBERS}
+    declared = dict([_DECLARATION])
+    # Without the declaration the type is producerless: nothing spells it at an emit call.
+    assert "no producer and no reason" in "".join(_verdict(**kwargs))
+    assert _verdict(**kwargs, declared=declared) == []
+
+    def broken(**changes):
+        path, symbol, reason = _DECLARATION[1]
+        row = {"path": path, "symbol": symbol, "reason": reason}
+        row.update(changes)
+        files = changes.pop("files", None) or _DECLARED_FILES
+        row.pop("files", None)
+        return _verdict(
+            **{**kwargs, "files": files},
+            declared={_T: (row["path"], row["symbol"], row["reason"])},
+        )
+
+    assert "has no function or table named GONE" in "".join(broken(symbol="GONE"))
+    assert "is not a tracked production file" in "".join(broken(path="core/absent.py"))
+    unheld = {"core/w.py": 'TABLE = {"in_review": "other.type"}\n\n\ndef main():\n    TABLE\n'}
+    assert "holding" in "".join(broken(files=unheld))
+    unused = {"core/w.py": _DECLARED_FILES["core/w.py"].replace('advance("in_review")', "pass")}
+    assert "nothing reachable uses TABLE" in "".join(broken(files=unused))
+    assert "the reason says nothing" in "".join(broken(reason="because"))
+    direct = {"core/w.py": _DECLARED_FILES["core/w.py"], "core/d.py": f'emit("{_T}")\n'}
+    assert "has a direct producer" in "".join(broken(files=direct))
+    assert "is not a tracked production file" in "".join(
+        broken(path="docs/w.py", files={"docs/w.py": _DECLARED_FILES["core/w.py"]})
+    )
+
+
+def test_the_declared_dynamic_producers_name_symbols_the_tree_still_has():
+    """The real tree: every declaration holds, with the same check the planted cases break."""
+    problems = ep.check_declarations(
+        DYNAMIC_EVENT_PRODUCERS,
+        _tracked_event_sources(),
+        _registered_event_types(),
+        _event_members(),
+    )
+    assert problems == []
