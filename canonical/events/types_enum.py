@@ -133,7 +133,6 @@ class EventType(str, Enum):
     # Eval + decision event family (WO-DBA-EVAL-DECISION)
     WORK_ORDER_VERIFIED = "work_order.verified"
     EVAL_RUN_COMPLETED = "eval.run.completed"
-    DECISION_RECORDED = "decision.recorded"
 
     # Token attribution events (TA3)
     TOKEN_CONSUMED = "token.consumed"
@@ -144,8 +143,6 @@ class EventType(str, Enum):
     SKILL_EXECUTED = "skill.executed"
     RISK_SCORE_COMPUTED = "risk.score.computed"
     SECURITY_FINDING_RECORDED = "security.finding.recorded"
-    SECURITY_FINDING_LOGGED = "security.finding.logged"
-    SECURITY_FINDING_RESOLVED = "security.finding.resolved"
     APPROACH_CAPTURED = "system.approach.captured"
     PROJECT_STATS_UPDATED = "system.project_stats.updated"
     SESSION_RECORDED = "system.session.recorded"

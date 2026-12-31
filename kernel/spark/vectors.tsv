@@ -141,7 +141,6 @@ ROUTE	client.archived	1	0
 ROUTE	client.created	1	0
 ROUTE	client.deleted	1	0
 ROUTE	context.threshold.crossed	0	1
-ROUTE	decision.recorded	1	0
 ROUTE	design_brief.created	1	0
 ROUTE	design_brief.deleted	1	0
 ROUTE	design_brief.locked	1	0
@@ -189,9 +188,7 @@ ROUTE	research.completed	0	1
 ROUTE	research.validated	0	1
 ROUTE	risk.score.computed	0	1
 ROUTE	security.finding.detected	1	1
-ROUTE	security.finding.logged	1	1
 ROUTE	security.finding.recorded	1	1
-ROUTE	security.finding.resolved	1	1
 ROUTE	security.scan.completed	1	1
 ROUTE	security.scan.failed	0	1
 ROUTE	security.scan.started	0	1
@@ -243,7 +240,6 @@ ROUTE	work_order.started	1	0
 ROUTE	work_order.unblocked	1	0
 ROUTE	work_order.verified	1	0
 ROUTE	workflow.completed	0	1
-ROUTE	workflow.invocation_recorded	0	0
 ROUTE	workflow.learned	0	1
 ROUTE	workflow.node.completed	0	1
 ROUTE	workflow.progress.updated	0	1

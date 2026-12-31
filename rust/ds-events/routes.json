@@ -58,9 +58,6 @@
   "context.threshold.crossed": [
     "ai"
   ],
-  "decision.recorded": [
-    "business"
-  ],
   "design_brief.created": [
     "business"
   ],
@@ -204,15 +201,7 @@
     "business",
     "ai"
   ],
-  "security.finding.logged": [
-    "business",
-    "ai"
-  ],
   "security.finding.recorded": [
-    "business",
-    "ai"
-  ],
-  "security.finding.resolved": [
     "business",
     "ai"
   ],
@@ -367,7 +356,6 @@
   "workflow.completed": [
     "ai"
   ],
-  "workflow.invocation_recorded": [],
   "workflow.learned": [
     "ai"
   ],
