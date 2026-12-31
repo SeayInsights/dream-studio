@@ -38,8 +38,9 @@ import posixpath
 import re
 import shlex
 import tomllib
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import yaml
 
@@ -101,6 +102,8 @@ class _UniqueKeys(yaml.SafeLoader):
 def _no_duplicate_keys(loader: yaml.SafeLoader, node: yaml.MappingNode, deep: bool = False):
     seen: set[Any] = set()
     for key_node, _ in node.value:
+        if key_node.tag == "tag:yaml.org,2002:merge":
+            continue  # `<<: *anchor` is resolved by ``construct_mapping``; an explicit key beats it
         key = loader.construct_object(key_node, deep=deep)
         try:
             if key in seen:
@@ -395,9 +398,18 @@ def workflow_problems(
 # are not release builds of a shipped binary; a ``cargo`` command that is neither those nor a build
 # is refused until it is classified here. A build with no release profile (``cargo build -p X``, ``cargo
 # run``) is read, so a form that cannot be read is refused, but compiles a debug binary nothing
-# ships: it names no ``shipped`` crate. Not read: a script file a step runs, a local action, an
-# action that is not named like cargo, ``with.script`` of any action, a build tool that is not cargo
-# (``cross``, ``maturin``), a command in another shell's syntax and a here-document body.
+# ships: it names no ``shipped`` crate.
+#
+# The word ``cargo`` is only found where it is written, so the first word of every command is read
+# too. A command word that is a variable, an expression (``${{ matrix.cmd }}``), a substitution, a
+# backtick or a glob is refused, and so is a step that runs something that can run cargo unseen: a
+# script file (``bash build.sh``, ``./build.sh``, ``python x.py``, ``source x.sh``), a build tool or
+# task runner (``make``, ``just``, ``cross``, ``cargo-zigbuild``, ``npm run``), a local composite
+# action, a reusable workflow, an action not named like cargo (``taiki-e/upload-rust-binary-action``)
+# and a ``shell`` that is not bash, sh or PowerShell. Those that are not a dynamic command word are
+# allowed when the policy's ``unread_steps`` names them with a reason. Not read, and said so in the
+# policy's ``not_covered``: what a named program does inside itself, ``with.script`` of any action,
+# the module ``python -m`` runs, a command run by ``find -exec``, a here-document body.
 
 WORKFLOWS_DIR = Path(".github/workflows")
 
@@ -415,15 +427,81 @@ _NOT_A_BUILD = frozenset(
 _GLOBAL_FLAGS = frozenset(
     {"--locked", "--frozen", "--offline", "-v", "-vv", "-vvv", "-q", "--quiet", "--verbose"}
 )
+# ``cargo --version`` and the like print and exit: they compile nothing, whatever follows them.
+_INFO_FLAGS = frozenset({"--version", "-V", "--list", "--help", "-h"})
 _SEPARATOR = re.compile(r"^[();&|]+$")
 _REDIRECT = re.compile(r"^\d*[<>]+[&|]?\d*$")
 _PLAIN_NAME = re.compile(r"^[A-Za-z0-9_-]+$")
 _PLAIN_DIR = re.compile(r"^[A-Za-z0-9_.-]+$")
 _UNREAD = ("$", "`")
+POLICY_FILE = "canonical/policies/kernel-dependencies.yaml"
+
+# --- what a command word may be --------------------------------------------------------------
+#
+# The reader looks for the word ``cargo``. A command whose first word is not that word (a variable
+# that holds it, an expression, a backtick) never shows it, and neither does a script file or a
+# tool that runs it for the step. So the first word of every command of every ``run`` is read too,
+# and the step is refused when it is not a plain word the gate can look at.
+_ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\+?=")
+_CARGO_VARIABLE = re.compile(r"^\$\{?CARGO\}?$")
+# A word that starts a command with another one after it: ``if cargo build``, ``! cargo build``.
+_PREFIXES = frozenset({"if", "then", "else", "elif", "do", "while", "until", "!", "{", "coproc"})
+# A command that runs the command after its own options: the options of each that take a value, and
+# the number of plain words it takes before the command (``timeout 60 cmd``, ``chroot DIR cmd``).
+_WRAPPERS: dict[str, tuple[frozenset[str], int]] = {
+    "env": (frozenset({"-u", "-C"}), 0),
+    "sudo": (frozenset({"-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D"}), 0),
+    "doas": (frozenset({"-u", "-C"}), 0),
+    "xargs": (frozenset({"-I", "-n", "-P", "-d", "-L", "-a", "-E", "-s"}), 0),
+    "timeout": (frozenset({"-k", "-s"}), 1),
+    "chroot": (frozenset(), 1),
+    "nice": (frozenset({"-n"}), 0),
+    "stdbuf": (frozenset({"-i", "-o", "-e"}), 0),
+    "exec": (frozenset({"-a"}), 0),
+    "nohup": (frozenset(), 0),
+    "setsid": (frozenset(), 0),
+    "time": (frozenset(), 0),
+    "command": (frozenset(), 0),
+    "builtin": (frozenset(), 0),
+    "unbuffer": (frozenset(), 0),
+}
+# A command that asks where a program is and does not run it: ``which cargo``.
+_LOOKUPS = frozenset({"which", "where", "whereis", "type", "hash"})
+_SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "ash", "fish"})
+_INTERPRETERS = re.compile(r"^(python[0-9.]*|py|pypy[0-9.]*|node|ruby|perl|pwsh|powershell)$")
+_SCRIPT_SUFFIX = (".sh", ".bash", ".zsh", ".ps1", ".bat", ".cmd", ".py", ".rb", ".pl", ".js")
+# A build tool or task runner: it can run cargo for the step with no ``cargo`` in the step.
+_TOOLS = frozenset(
+    {"make", "gmake", "nmake", "just", "task", "cross", "maturin", "ninja", "cmake", "bazel",
+     "bazelisk", "nix", "nix-build", "nix-shell", "docker", "podman", "npx", "pnpx", "bunx",
+     "mage", "rake", "tox", "nox", "invoke", "xtask", "iex", "invoke-expression",
+     "invoke-command", "icm", "start-process", "invoke-item"}
+)  # fmt: skip
+_PACKAGE_RUNNERS = frozenset({"npm", "yarn", "pnpm", "bun"})
+_PACKAGE_RUN = frozenset({"run", "run-script", "exec", "x", "dlx", "start", "test"})
 
 
 class _Refused(Exception):
     """A cargo command the gate does not read: the text is the reason."""
+
+
+class _Script:
+    """What the gate found in one script: the ``cargo`` commands, whether it changes directory,
+    the commands whose first word is not a plain word (always a problem) and the ``(name, what)``
+    of every script file, tool or other program that can run cargo unseen (a problem unless the
+    policy's ``unread_steps`` names it)."""
+
+    def __init__(self) -> None:
+        self.commands: list[list[str]] = []
+        self.moves = False
+        self.dynamic: list[str] = []
+        self.unread: list[tuple[str, str]] = []
+
+    def absorb(self, other: _Script) -> None:
+        self.commands += other.commands
+        self.moves = self.moves or other.moves
+        self.dynamic += other.dynamic
+        self.unread += other.unread
 
 
 def _tokens(line: str) -> list[str]:
@@ -433,24 +511,113 @@ def _tokens(line: str) -> list[str]:
     return list(lexer)
 
 
+def _base(token: str) -> str:
+    """``/usr/bin/Cargo.exe`` -> ``cargo``: the program a word names, as a lower-case word."""
+    name = re.split(r"[\\/]", token)[-1].lower()
+    return name[:-4] if name.endswith(".exe") else name
+
+
 def _is_cargo(token: str) -> bool:
-    base = re.split(r"[\\/]", token)[-1].lower()
-    return base in ("cargo", "cargo.exe")
+    return re.split(r"[\\/]", token)[-1].lower() in ("cargo", "cargo.exe")
 
 
-def _cargo_commands(script: str) -> tuple[list[list[str]], bool]:
-    """The argument list of every ``cargo`` in a shell script, and whether the script moves to
-    another directory (``cd``, ``pushd``). A line that cannot be split into words and mentions
-    cargo is returned as the command ``["?"]``, which is refused."""
-    commands: list[list[str]] = []
-    moves = False
+def _dynamic(word: str) -> bool:
+    """Is the word one the shell (or GitHub, before it) turns into something else: a variable, an
+    expression, a substitution, a glob, a ``%VAR%``? ``[`` and ``{`` alone are commands."""
+    return (
+        any(mark in word for mark in "$`*?")
+        or bool(re.search(r"%[^%\s]+%", word))
+        or (word[:1] == "[" and word not in ("[", "[["))
+        or (word[:1] == "{" and word != "{")
+    )
+
+
+def _pathlike(word: str) -> bool:
+    return bool(re.search(r"[\\/]", word)) or word.lower().endswith(_SCRIPT_SUFFIX)
+
+
+def _operand(args: list[str]) -> str | None:
+    """The first word of ``args`` that is not an option, or ``None``."""
+    return next((a for a in args if not a.startswith("-") or a == "-"), None)
+
+
+def _command(part: list[str]) -> tuple[list[str], int | None, bool]:
+    """``(words that may be the command, index of the command, is it a lookup)`` of one command.
+
+    Assignments, ``if``/``!``/``do`` and wrappers such as ``env`` and ``rustup run stable`` are
+    stepped over, with the values of a wrapper's options (``sudo -u runner make``). A lookup is
+    ``which cargo``, ``type cargo`` and ``command -v cargo``: it names a program and runs none."""
+    words: list[str] = []
+    at = 0
+    while at < len(part):
+        word = part[at]
+        base = _base(word)
+        if _ASSIGNMENT.match(word) or word in _PREFIXES:
+            at += 1
+        elif base == "rustup" and part[at + 1 : at + 2] == ["run"]:
+            at += 3  # `rustup run <toolchain> <command>`
+        elif base in _WRAPPERS:
+            if base == "command" and any(a in ("-v", "-V") for a in part[at + 1 : at + 3]):
+                return words, None, True
+            valued, plain = _WRAPPERS[base]
+            at += 1
+            while at < len(part) and (part[at].startswith("-") or _ASSIGNMENT.match(part[at])):
+                at += 2 if part[at] in valued else 1
+            at += plain
+        else:
+            words.append(word)
+            return words, at, base in _LOOKUPS
+    return words, None, False
+
+
+def _unread_program(word: str, args: list[str], found: _Script, consumed: set[int]) -> None:
+    """Record what a command that is not cargo can hide: a shell given a string or a file,
+    ``eval``, ``source``, an interpreter given a script, a path, a build tool."""
+    base = _base(word)
+    if base in _SHELLS or base in ("eval", "source", "."):
+        flags = [a for a in args if a.startswith("-") and not a.startswith("--")]
+        if base == "eval":
+            found.absorb(_cargo_commands(" ".join(args)))
+            consumed.update(range(len(args)))
+        elif base in _SHELLS and any("c" in f for f in flags):
+            at = next(i for i, a in enumerate(args) if a in flags and "c" in a)
+            tail = [i for i in range(at + 1, len(args)) if not args[i].startswith("-")]
+            if tail:
+                found.absorb(_cargo_commands(args[tail[0]]))
+                consumed.add(tail[0])
+        elif (script := _operand(args)) is not None:
+            found.unread.append((script, f"a script run by `{base}`"))
+        elif base in _SHELLS:
+            found.unread.append((base, "a shell that reads its script from standard input"))
+    elif _INTERPRETERS.match(base):
+        if "-m" in args or "-c" in args or "-e" in args:
+            return  # a module or a string: the string is read for the word cargo like any other
+        script = _operand(args)
+        if script is not None:
+            found.unread.append((script, f"a script run by `{base}`"))
+    elif base in _PACKAGE_RUNNERS:
+        sub = _operand(args)
+        if sub in _PACKAGE_RUN:
+            found.unread.append((f"{base} {sub}", f"`{base} {sub}` runs a package script"))
+    elif base in _TOOLS or (base.startswith("cargo-") and not _is_cargo(word)):
+        found.unread.append((base, f"`{base}` is a build tool or a task runner"))
+    elif _pathlike(word):
+        found.unread.append((word, "a script or program run by its path"))
+
+
+def _cargo_commands(script: str) -> _Script:
+    """The argument list of every ``cargo`` in a shell script, whether the script moves to another
+    directory (``cd``, ``pushd``), and what else it runs that the gate cannot read (``_Script``).
+    A line that cannot be split into words and mentions cargo is returned as the command
+    ``["?"]``, which is refused."""
+    found = _Script()
     joined = re.sub(r"\\\r?\n", " ", script.replace("\r\n", "\n"))
     for line in joined.split("\n"):
         try:
             tokens = _tokens(line)
         except ValueError:
             if re.search(r"\bcargo\b", line):
-                commands.append(["?"])
+                found.commands.append(["?"])
             continue
         words: list[str] = []
         skip = False
@@ -469,17 +636,26 @@ def _cargo_commands(script: str) -> tuple[list[list[str]], bool]:
             else:
                 parts[-1].append(token)
         for part in parts:
-            moves = moves or any(word in ("cd", "pushd", "popd") for word in part)
-            for at, word in enumerate(part):
+            found.moves = found.moves or any(w in ("cd", "pushd", "popd") for w in part)
+            candidates, at, lookup = _command(part)
+            for word in candidates:
+                if _dynamic(word) and not _is_cargo(word) and not _CARGO_VARIABLE.match(word):
+                    found.dynamic.append(word)
+            consumed: set[int] = set()
+            if at is not None and not lookup and not _is_cargo(part[at]):
+                if not _dynamic(part[at]):
+                    _unread_program(part[at], part[at + 1 :], found, consumed)
+                consumed = {at + 1 + j for j in consumed}
+            for index, word in enumerate(part):
+                if index in consumed or lookup:
+                    continue
                 if _is_cargo(word):
-                    commands.append(part[at + 1 :])
-                elif re.fullmatch(r"\$\{?CARGO\}?", word):
-                    commands.append(["$CARGO"])
+                    found.commands.append(part[index + 1 :])
+                elif _CARGO_VARIABLE.match(word):
+                    found.commands.append(["$CARGO"])
                 elif re.search(r"\bcargo\s", word):  # bash -c "cargo build ...", eval, sh -c
-                    inner, inner_moves = _cargo_commands(word)
-                    commands += inner
-                    moves = moves or inner_moves
-    return commands, moves
+                    found.absorb(_cargo_commands(word))
+    return found
 
 
 def _plain_directory(value: Any, what: str) -> str:
@@ -637,6 +813,8 @@ def _subcommand(args: list[str]) -> tuple[str, list[str]]:
             at += 2
         elif token.startswith("--color="):
             at += 1
+        elif token in _INFO_FLAGS:
+            return token, []
         elif token.startswith("-"):
             raise _Refused(f"`{token}` before the subcommand is not a form the gate reads")
         elif not re.match(r"^[a-z][a-z0-9-]*$", token):
@@ -670,7 +848,7 @@ def _judge(
     if args == ["$CARGO"]:
         raise _Refused("cargo is run through a variable")
     command, rest = _subcommand(args)
-    if command in _NOT_A_BUILD:
+    if command in _INFO_FLAGS or command in _NOT_A_BUILD:
         return None
     if command not in _BUILDS:
         raise _Refused(f"`cargo {command}` is neither a build nor a command the gate sets aside")
@@ -753,17 +931,63 @@ def _shell_problem(script: str, shell: Any) -> str | None:
     return None
 
 
-def cargo_builds(
-    workflows: dict[str, str], repo_root: Path, members: list[str], other_workspaces: list[str]
-) -> tuple[dict[str, list[str]], set[str], list[str]]:
+_KNOWN_SHELLS = ("bash", "sh", "pwsh", "powershell", "cmd")
+
+
+def _unread_problem(where: str, key: str, what: str) -> str:
+    return (
+        f"{where}: runs `{key}` ({what}), which the gate does not read and which may run cargo "
+        f"unseen. Write the cargo commands in the step, or name `{key}` under `unread_steps` in "
+        f"{POLICY_FILE} with the reason it compiles nothing into the shipped binary"
+    )
+
+
+def _action_name(uses: str) -> str:
+    """``actions/checkout@<hash>`` -> ``actions/checkout``; a local action or a ``docker://`` image
+    is named as it is written (a local path has no ``@``)."""
+    return uses.split("@", 1)[0].strip()
+
+
+class Reading(NamedTuple):
+    """What the workflows compile, and what the gate cannot read in them."""
+
+    built: dict[str, list[str]]
+    reached: set[str]
+    problems: list[str]
+    named: set[str]  # the names of ``unread`` a step used
+
+
+def read_workflows(
+    workflows: dict[str, str],
+    repo_root: Path,
+    members: list[str],
+    other_workspaces: list[str],
+    unread: Iterable[str] = (),
+) -> Reading:
     """Read every ``cargo`` command of the workflows.
 
-    Returns the packages compiled with a release profile in the ``rust/`` workspace (each with the
-    commands that compile it), the other workspaces named in ``other_workspaces`` that a build
-    reaches, and a problem for every command that is refused."""
+    ``built`` is the packages compiled with a release profile in the ``rust/`` workspace (each with
+    the commands that compile it), ``reached`` the other workspaces named in ``other_workspaces``
+    that a build reaches, and ``problems`` a problem for every command that is refused.
+
+    A step that runs something that can run cargo unseen is refused as well: a script file, a build
+    tool or task runner, a local action, a reusable workflow, an action not named like cargo, a
+    shell that is not bash, sh or PowerShell, and a command whose first word is a variable, an
+    expression or a substitution. The first and the last cannot be named; the rest are allowed when
+    ``unread`` (the keys of ``unread_steps`` in the policy) names them, and ``named`` says which
+    names were used, so a row nothing uses can be refused as stale."""
+    allowed = set(unread)
     built: dict[str, list[str]] = {}
     reached: set[str] = set()
     problems: list[str] = []
+    named: set[str] = set()
+
+    def unread_step(where: str, key: str, what: str) -> None:
+        if key in allowed:
+            named.add(key)
+        else:
+            problems.append(_unread_problem(where, key, what))
+
     for file in sorted(workflows):
         try:
             doc = yaml.load(workflows[file], Loader=_UniqueKeys)
@@ -773,20 +997,46 @@ def cargo_builds(
         if not isinstance(doc, dict):
             problems.append(f"{file} is not a mapping, so its cargo commands are not read")
             continue
+        for job_name, job in sorted(_table(doc.get("jobs")).items(), key=lambda kv: str(kv[0])):
+            reusable = _table(job).get("uses")
+            if isinstance(reusable, str):
+                unread_step(
+                    f"{file}: job '{job_name}'", _action_name(reusable), "a reusable workflow"
+                )
         for label, step, directory, shell in _steps(doc):
             where = f"{file}: {label}"
             uses = step.get("uses")
-            if isinstance(uses, str) and "cargo" in uses.lower():
-                problems.append(
-                    f"{where}: runs the action `{uses}`, which runs cargo: that is not read"
-                )
+            if isinstance(uses, str):
+                if "cargo" in uses.lower():
+                    problems.append(
+                        f"{where}: runs the action `{uses}`, which runs cargo: that is not read"
+                    )
+                else:
+                    unread_step(where, _action_name(uses), "an action")
+            if step.get("run") is not None and not isinstance(step["run"], str):
+                problems.append(f"{where}: `run` is not text, so it is not read")
             script = step.get("run")
             if not isinstance(script, str):
                 continue
-            commands, moved = _cargo_commands(script)
-            unread = _shell_problem(script, shell)
-            if unread:
-                problems.append(f"{where}: {unread}")
+            name = str(shell).split()[0] if shell else None
+            if name is not None and name not in _KNOWN_SHELLS:
+                unread_step(
+                    where, f"shell: {name}", "a script in a language the gate does not read"
+                )
+            found = _cargo_commands(script)
+            commands, moved = found.commands, found.moves
+            for word in found.dynamic:
+                problems.append(
+                    f"{where}: the command word `{word}` is a variable, an expression or a "
+                    f"substitution, so what the step runs is not read (a variable can hold "
+                    f"`cargo`, and `${{{{ matrix.cmd }}}}` can hold a whole build): write the "
+                    f"command out, as `cargo build --release -p <crate>` in the `rust` directory"
+                )
+            for key, what in found.unread:
+                unread_step(where, key, what)
+            unread_shell = _shell_problem(script, shell)
+            if unread_shell:
+                problems.append(f"{where}: {unread_shell}")
                 continue
             for args in commands:
                 text = "cargo " + " ".join(args)
@@ -815,4 +1065,15 @@ def cargo_builds(
                         f"{where}: `{text}` builds in the cargo workspace `{root}`, which is not rust/ "
                         f"and which `other_workspaces` of the policy does not name"
                     )
-    return built, reached, problems
+    return Reading(built, reached, problems, named)
+
+
+def cargo_builds(
+    workflows: dict[str, str],
+    repo_root: Path,
+    members: list[str],
+    other_workspaces: list[str],
+    unread: Iterable[str] = (),
+) -> tuple[dict[str, list[str]], set[str], list[str]]:
+    """``read_workflows`` without the names it used: ``(built, reached, problems)``."""
+    return read_workflows(workflows, repo_root, members, other_workspaces, unread)[:3]

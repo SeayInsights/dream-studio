@@ -649,10 +649,13 @@ def shipped_problems(
     repo_root: Path,
     members: list[str],
     other_workspaces: Any = None,
+    unread_steps: Any = None,
 ) -> list[str]:
     """The crates the workflows compile with a release profile are the policy's ``shipped``, compared
     in both directions, and every other workspace a workflow builds in is named in
-    ``other_workspaces`` (a row no workflow reaches is stale).
+    ``other_workspaces`` (a row no workflow reaches is stale). A step that runs a script file, a
+    build tool, an action or another program that can run cargo unseen is refused unless
+    ``unread_steps`` names it with a reason (a row no step uses is stale too).
 
     ``workflows`` is the text of every file under ``.github/workflows``. A ``cargo`` command that
     builds, installs or runs code is read to the packages it compiles (``kernel_workflow.cargo_builds``
@@ -666,10 +669,30 @@ def shipped_problems(
             f"`other_workspaces` in {POLICY_NAME} is not a table of directory to reason"
         )
         other_workspaces = {}
-    built, reached, refused = kernel_workflow.cargo_builds(
-        workflows, repo_root, members, sorted(str(d) for d in other_workspaces)
+    if unread_steps is None:
+        unread_steps = {}
+    if not isinstance(unread_steps, dict):
+        problems.append(f"`unread_steps` in {POLICY_NAME} is not a table of name to reason")
+        unread_steps = {}
+    built, reached, refused, used = kernel_workflow.read_workflows(
+        workflows,
+        repo_root,
+        members,
+        sorted(str(d) for d in other_workspaces),
+        sorted(str(k) for k in unread_steps),
     )
     problems += refused
+    for name, reason in sorted(unread_steps.items(), key=lambda item: str(item[0])):
+        if str(name) not in used:
+            problems.append(
+                f"{name}: `unread_steps` in {POLICY_NAME} names it, but no step of a workflow "
+                f"runs it any more; remove it"
+            )
+        if not isinstance(reason, str) or len(reason.strip()) < MIN_REASON:
+            problems.append(
+                f"{name}: its `unread_steps` reason is not text of {MIN_REASON} characters; say "
+                f"why running it compiles nothing into the shipped binary"
+            )
     listed = set(shipped) if isinstance(shipped, list) else set()
     for crate in sorted(set(built) - listed):
         problems.append(
@@ -1912,6 +1935,7 @@ def check(
         repo_root,
         sorted(members),
         policy.get("other_workspaces"),
+        policy.get("unread_steps"),
     )
     return evaluate(policy, observed, source) + flow
 

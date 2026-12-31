@@ -4683,11 +4683,6 @@ def test_the_real_policy_names_every_local_crate_the_kernel_and_the_binary_compi
     }
 
 
-_SQL_WRITE = re.compile(
-    r"\b(?:INSERT (?:OR \w+ )?INTO|DELETE FROM) ([a-z_]+)|\bUPDATE ([a-z_]+) SET"
-)
-
-
 def _production_text(path: Path) -> str:
     """A Rust source up to its ``#[cfg(test)]`` module."""
     return path.read_text(encoding="utf-8").split("#[cfg(test)]")[0]
@@ -4702,7 +4697,7 @@ def test_the_reasons_for_ds_doors_and_ds_cli_say_what_their_code_does(policy):
     doors = "".join(
         _production_text(p) for p in sorted((REPO / "rust" / "ds-doors" / "src").glob("*.rs"))
     )
-    found = [a or b for a, b in _SQL_WRITE.findall(doors)]
+    found = _sql_writes(doors)
     written = set(found)
     assert {"business_work_orders", "business_tasks", "work_order_dependencies"} <= written, written
     reason = " ".join(policy["unscanned"]["ds-doors"].split())
@@ -4713,7 +4708,7 @@ def test_the_reasons_for_ds_doors_and_ds_cli_say_what_their_code_does(policy):
     files = [
         p
         for p in sorted((REPO / "rust" / "ds-doors" / "src").glob("*.rs"))
-        if _SQL_WRITE.search(_production_text(p))
+        if _sql_writes(_production_text(p))
     ]
     assert len(files) == 11 and "in eleven source files" in reason, [f.name for f in files]
     assert f"{statements - found.count('ds_config')} of them on" in reason, statements
@@ -4833,6 +4828,7 @@ def _real_shipped_problems(policy: dict) -> list[str]:
         REPO,
         sorted(policy["workspace_members"]),
         policy["other_workspaces"],
+        policy["unread_steps"],
     )
 
 
@@ -4845,7 +4841,11 @@ def test_the_shipped_crates_are_the_ones_the_workflows_compile_for_release(polic
         f".github/workflows/{n}" for n in ("ci.yml", "kernel-spark.yml", "release.yml", "rust.yml")
     ]
     built, reached, refused = kd_workflow.cargo_builds(
-        texts, REPO, sorted(policy["workspace_members"]), sorted(policy["other_workspaces"])
+        texts,
+        REPO,
+        sorted(policy["workspace_members"]),
+        sorted(policy["other_workspaces"]),
+        sorted(policy["unread_steps"]),
     )
     assert sorted(built) == ["ds-cli"] and refused == []
     assert reached == {"rust/ds-kernel-spark"}
@@ -4860,6 +4860,7 @@ def test_the_shipped_crates_are_the_ones_the_workflows_compile_for_release(polic
         REPO,
         sorted(policy["workspace_members"]),
         policy["other_workspaces"],
+        policy["unread_steps"],
     )
     assert "compiles `ds-doors` with a release profile" in extra and kd.WORKFLOW_NAME in extra
     gone = dict(texts, **{kd.WORKFLOW_NAME: flow.replace(want, "cargo build -p ds-cli")})
@@ -4869,6 +4870,7 @@ def test_the_shipped_crates_are_the_ones_the_workflows_compile_for_release(polic
         REPO,
         sorted(policy["workspace_members"]),
         policy["other_workspaces"],
+        policy["unread_steps"],
     )
     assert "names 'ds-cli', which no workflow" in missing
     # A commented line is not a build.
@@ -4879,10 +4881,16 @@ def test_the_shipped_crates_are_the_ones_the_workflows_compile_for_release(polic
         REPO,
         sorted(policy["workspace_members"]),
         policy["other_workspaces"],
+        policy["unread_steps"],
     ) == [missing]
     # And an empty list is refused for what the workflow builds.
     (unnamed,) = kd.shipped_problems(
-        None, texts, REPO, sorted(policy["workspace_members"]), policy["other_workspaces"]
+        None,
+        texts,
+        REPO,
+        sorted(policy["workspace_members"]),
+        policy["other_workspaces"],
+        policy["unread_steps"],
     )
     assert unnamed == (
         f"{kd.WORKFLOW_NAME}: job 'ds-store' step 13 (Release build) compiles `ds-cli` with a "
@@ -5103,6 +5111,382 @@ def test_a_cargo_command_the_reader_does_not_know_is_refused_not_skipped(tmp_pat
     ), problems
 
 
+# --- DEF-82: what stands where the word `cargo` should be --------------------------------------
+#
+# The reader finds the word `cargo`. A command whose first word is a variable, an expression or a
+# substitution never shows it, and neither does a script or a tool that runs it for the step.
+
+_DYNAMIC_COMMANDS = [
+    # the command name in a variable (only one literally named CARGO was refused)
+    "C=cargo; $C build --release -p ds-new",
+    'C=cargo\n"$C" build --release -p ds-new',
+    "C=cargo; ${C} build --release -p ds-new",
+    'C=cargo; "${C}" build --release -p ds-new',
+    "C=cargo\n$C build --release --manifest-path rust/Cargo.toml",
+    "env C=cargo sh -c '$C build --release -p ds-new'",
+    # the whole command in an expression or a variable
+    "${{ matrix.cmd }}",
+    "${{ env.CMD }}",
+    "$CMD",
+    '"$CMD"',
+    'bash -c "$CMD"',
+    "sh -c '$CMD'",
+    "bash -ec '$CMD'",
+    'bash --norc -c "$CMD"',
+    "echo start\n${{ matrix.cmd }}",
+    "true && $CMD",
+    "if $CMD; then echo ok; fi",
+    "! $CMD",
+    "while $CMD; do :; done",
+    "eval $CMD",
+    'eval "$CMD"',
+    # the command after a wrapper
+    "env FOO=1 $C build",
+    "rustup run stable $C build --release -p ds-new",
+    "xargs $C",
+    "xargs -n 1 $C",
+    "sudo -u runner $C build",
+    "timeout 60 $C build",
+    "time $C build",
+    "nohup $C build &",
+    # a backtick or a substitution
+    "`echo cargo` build --release -p ds-new",
+    "$(echo cargo) build --release -p ds-new",
+    'eval "$(echo cargo) build --release -p ds-new"',
+    # a glob
+    "car* build --release -p ds-new",
+    "c?rgo build --release -p ds-new",
+    "{cargo,x} build --release -p ds-new",
+    "[c]argo build --release -p ds-new",
+]
+
+
+@pytest.mark.parametrize("script", _DYNAMIC_COMMANDS)
+def test_a_cargo_command_word_in_a_variable_an_expression_or_a_backtick_is_refused(
+    tmp_path, script
+):
+    """``C=cargo; $C build --release -p ds-new`` and ``run: ${{ matrix.cmd }}`` passed the gate: the
+    script never contains the word cargo. The first word of every command is read, and one that
+    the shell or GitHub turns into something else is refused, in every step and not only in one
+    that mentions cargo."""
+    packages, problems = _built(tmp_path, script, "rust")
+    assert packages == set(), (script, packages)
+    assert any("is a variable, an expression or a substitution" in p for p in problems), (
+        script,
+        problems,
+    )
+    # And through the gate as `check` calls it: a refusal is a failure, with the file and the step.
+    texts = {".github/workflows/w.yml": _workflow(script, "rust")}
+    refused = kd.shipped_problems([], texts, _cargo_tree(tmp_path / "again"), _MEMBERS, {}, {})
+    assert any(
+        p.startswith(".github/workflows/w.yml: job 'j' step 1 (build)") for p in refused
+    ), refused
+
+
+_PLAIN_COMMANDS = [
+    'echo "$HOME" >> "$GITHUB_ENV"',
+    'VER="$INPUT_VERSION"\nif ! [[ "$VER" =~ ^[0-9]+$ ]]; then\n  exit 1\nfi',
+    'for b in "$D"/*/bin; do PATH="$b:$PATH"; done',
+    'bin="$PWD/target/release/ds-rs"\nif [ ! -f "$bin" ]; then bin="$bin.exe"; fi',
+    'if command -v cygpath >/dev/null; then bin="$(cygpath -w "$bin")"; fi',
+    'echo "SDKROOT=$(xcrun --show-sdk-path)" >> "$GITHUB_ENV"',
+    'git commit -am "chore: ${{ steps.v.outputs.version }}"',
+    "DS_GOLDEN=check cargo test -p ds-new --release",
+    "python -m pytest -m install_check tests -q",
+    "rustup toolchain install stable --profile minimal",
+    "$HOME/.cargo/bin/cargo build -p ds-new",  # a variable in the directory of cargo is cargo
+    "cp target/release/x y; wc -c y",
+    'if grep -q "^skipped:" test.log; then exit 1; fi',
+    'bash -c "echo $X"',
+    'eval "echo $X"',
+    "uname -srm; gcc --version",
+    "case $X in a) echo a ;; esac",
+    "while read -r line; do echo $line; done < list.txt",
+]
+
+
+@pytest.mark.parametrize("script", _PLAIN_COMMANDS)
+def test_a_variable_that_is_not_the_command_word_is_not_refused(tmp_path, script):
+    """The command-word rule must not refuse what the real workflows write."""
+    assert _built(tmp_path, script, "rust") == (set(), []), script
+
+
+def _read(tmp_path: Path, doc: dict, unread=()):
+    return kd_workflow.read_workflows(
+        {"w.yml": yaml.safe_dump(doc)}, _cargo_tree(tmp_path), _MEMBERS, ["other/ws"], unread
+    )
+
+
+def _one_step(**step) -> dict:
+    return {"on": "push", "jobs": {"j": {"runs-on": "ubuntu-latest", "steps": [step]}}}
+
+
+# What runs a step the reader cannot read, and the name the policy would give it.
+_UNREAD_RUNS = [
+    ("bash build.sh", "build.sh"),
+    ("bash -e build.sh", "build.sh"),
+    ("sh ./scripts/build.sh --release", "./scripts/build.sh"),
+    ("./build.sh", "./build.sh"),
+    ("kernel/spark/build.sh all", "kernel/spark/build.sh"),
+    ("bash -c ./build.sh", "./build.sh"),
+    ("source env.sh", "env.sh"),
+    (". ./env.sh", "./env.sh"),
+    ("python tools/release.py", "tools/release.py"),
+    ("python -I tools/release.py --flag", "tools/release.py"),
+    ("pwsh -File build.ps1", "build.ps1"),
+    ("build.cmd", "build.cmd"),  # a Windows runner runs a file of the directory by its name
+    ("build.bat /release", "build.bat"),
+    ("make release", "make"),
+    ("make", "make"),
+    ("gmake -C rust", "gmake"),
+    ("just build", "just"),
+    ("cross build --release --target x86_64-unknown-linux-musl", "cross"),
+    ("cargo-zigbuild zigbuild --release", "cargo-zigbuild"),
+    ("maturin build --release", "maturin"),
+    ("npm run build", "npm run"),
+    ("pnpm exec tool", "pnpm exec"),
+    ("npx tool", "npx"),
+    ("docker run --rm img build", "docker"),
+    ("echo x | bash", "bash"),
+    ("timeout 60 ./x.sh", "./x.sh"),
+    ("sudo -u runner make", "make"),
+    ("xargs make", "make"),
+    ("env FOO=1 make", "make"),
+    ("if ./x.sh; then echo ok; fi", "./x.sh"),
+    ("iex $x", "iex"),
+]
+
+
+@pytest.mark.parametrize("script, key", _UNREAD_RUNS)
+def test_a_step_that_runs_a_script_or_a_tool_is_refused_unless_the_policy_names_it(
+    tmp_path, script, key
+):
+    """``bash build.sh``, ``make``, ``just``, ``npm run`` and ``cargo-zigbuild`` can build a binary
+    with no ``cargo`` in the step. Each is refused by the name the policy would give it, passes
+    when that name is in ``unread_steps`` and not when another is."""
+    step = {"shell": "bash", "run": script, "working-directory": "rust"}
+    doc = _one_step(**step)
+    built, _, problems, named = _read(tmp_path, doc)
+    assert built == {} and named == set()
+    (problem,) = problems
+    assert f"runs `{key}`" in problem and "`unread_steps`" in problem, problem
+    _, _, problems, named = _read(tmp_path, doc, [key])
+    assert problems == [] and named == {key}, (problems, named)
+    assert len(_read(tmp_path, doc, ["not-this"])[2]) == 1
+
+
+def test_an_action_a_reusable_workflow_and_a_shell_the_reader_does_not_know_are_refused(tmp_path):
+    hash40 = "11d5960a326750d5838078e36cf38b85af677262"
+    actions = [
+        (f"actions/checkout@{hash40}", "actions/checkout"),
+        ("./.github/actions/build", "./.github/actions/build"),
+        ("taiki-e/upload-rust-binary-action@v1", "taiki-e/upload-rust-binary-action"),
+        ("some/org/sub/action@v1", "some/org/sub/action"),
+        ("docker://rust:1", "docker://rust:1"),
+    ]
+    for uses, key in actions:
+        doc = _one_step(uses=uses)
+        (problem,) = _read(tmp_path, doc)[2]
+        assert f"runs `{key}` (an action)" in problem, problem
+        assert _read(tmp_path, doc, [key])[2] == []
+    # A reusable workflow is a job that is a `uses`, and has no steps at all.
+    flow = {"on": "push", "jobs": {"b": {"uses": "org/repo/.github/workflows/build.yml@main"}}}
+    key = "org/repo/.github/workflows/build.yml"
+    (problem,) = _read(tmp_path, flow)[2]
+    assert "job 'b'" in problem and f"runs `{key}` (a reusable workflow)" in problem, problem
+    assert _read(tmp_path, flow, [key])[2] == []
+    # A step in a language that is not shell, or a shell nothing says.
+    for shell in ("python", "${{ matrix.shell }}", "ruby {0}"):
+        doc = _one_step(**{"shell": shell, "run": "print(1)"})
+        (problem,) = _read(tmp_path, doc)[2]
+        assert f"shell: {shell.split()[0]}" in problem, (shell, problem)
+    for shell in ("bash", "sh -e {0}", "pwsh", "powershell", "cmd"):
+        assert _read(tmp_path, _one_step(**{"shell": shell, "run": "echo hello"}))[2] == [], shell
+    # An action named like cargo stays refused, named or not: it is cargo, run unread.
+    doc = _one_step(uses="actions-rs/cargo@v1")
+    (problem,) = _read(tmp_path, doc, ["actions-rs/cargo"])[2]
+    assert "runs the action `actions-rs/cargo@v1`, which runs cargo" in problem
+    # A `run` that is not text is not read, so it is refused.
+    for value in (5, ["cargo build"], {"a": "b"}):
+        (problem,) = _read(tmp_path, _one_step(run=value))[2]
+        assert "`run` is not text" in problem
+    assert _read(tmp_path, _one_step(run=None))[2] == []  # `run: # just a comment` runs nothing
+
+
+def test_the_unread_steps_table_is_held_to_what_the_workflows_run(policy):
+    members = sorted(policy["workspace_members"])
+    texts = kd._workflow_texts(REPO)
+    table = policy["unread_steps"]
+    assert sorted(table) == [
+        "Swatinem/rust-cache",
+        "actions/cache",
+        "actions/checkout",
+        "actions/setup-python",
+        "kernel/spark/build.sh",
+        "kernel/spark/check_no_escapes.py",
+        "kernel/spark/fetch_toolchain.sh",
+    ]
+
+    def ask(rows):
+        return kd.shipped_problems(
+            policy["shipped"], texts, REPO, members, policy["other_workspaces"], rows
+        )
+
+    assert ask(table) == []
+    reading = kd_workflow.read_workflows(
+        texts, REPO, members, sorted(policy["other_workspaces"]), sorted(table)
+    )
+    assert reading.named == set(table) and reading.problems == []
+    # Every row is needed: with one missing, the steps that run it are refused, by its name.
+    for name in sorted(table):
+        problems = ask({k: v for k, v in table.items() if k != name})
+        assert problems and all(f"runs `{name}`" in p for p in problems), (name, problems)
+    # No table at all refuses every one of them.
+    assert len(ask(None)) >= len(table)
+    # A row no step runs is stale, and so is one for a name that is spelled differently.
+    long = "x" * kd.MIN_REASON
+    for ghost in ("make", "actions/checkout@v4", "kernel/spark/build.sh "):
+        (stale,) = ask({**table, ghost: long})
+        assert stale.startswith(f"{ghost}: `unread_steps`") and "remove it" in stale, stale
+    # A reason must be text that says something.
+    for bad in ("", "   ", None, 5, ["why"], "glue", "x" * (kd.MIN_REASON - 1), " " * 60 + "glue"):
+        (problem,) = ask({**table, "actions/cache": bad})
+        assert problem.startswith("actions/cache: its `unread_steps` reason is not text"), problem
+    # A table that is not a table.
+    (shape,) = [p for p in ask(["actions/checkout"]) if "is not a table of name to reason" in p]
+    assert f"`unread_steps` in {kd.POLICY_NAME}" in shape
+
+
+_HARMLESS_CARGO = [
+    "cargo --version",
+    "cargo -V",
+    "cargo --list",
+    "cargo --help",
+    "cargo -h",
+    "cargo +stable --version",
+    "cargo --locked --version",
+    "which cargo",
+    "type cargo",
+    "command -v cargo",
+    "command -V cargo",
+    "which cargo cargo-audit",
+]
+
+
+@pytest.mark.parametrize("script", _HARMLESS_CARGO)
+def test_a_command_that_only_names_or_prints_the_version_of_cargo_is_not_a_cargo_build(
+    tmp_path, script
+):
+    assert _built(tmp_path, script, "rust") == (set(), []), script
+    # It hides nothing: a build on the next line is still read.
+    packages, problems = _built(tmp_path, script + "\ncargo build --release -p ds-new", "rust")
+    assert problems == [] and packages == {"ds-new"}, (script, problems)
+
+
+def test_a_yaml_merge_key_is_read_and_a_duplicate_key_is_still_refused(tmp_path):
+    """``<<: *anchor`` made the loader fail, so a workflow that used one was refused whole."""
+    root = _cargo_tree(tmp_path)
+    merged = (
+        "x-build: &build\n"
+        "  shell: bash\n"
+        "  run: cargo build --release -p ds-new\n"
+        "jobs:\n"
+        "  j:\n"
+        "    runs-on: x\n"
+        "    steps:\n"
+        "      - <<: *build\n"
+        "        working-directory: rust\n"
+    )
+    built, _, problems = kd_workflow.cargo_builds({"w.yml": merged}, root, _MEMBERS, [])
+    assert problems == [] and set(built) == {"ds-new"}
+    # What the merged mapping says is read as it is: an explicit key beats the merged one, so
+    # the step below runs `cargo test`, not the build it was merged from.
+    overridden = merged.replace(
+        "        working-directory: rust\n",
+        "        working-directory: rust\n        run: cargo test\n",
+    )
+    built, _, problems = kd_workflow.cargo_builds({"w.yml": overridden}, root, _MEMBERS, [])
+    assert problems == [] and built == {}
+    # The key twice in one mapping is still refused, merge key or not.
+    twice = merged.replace(
+        "        working-directory: rust\n",
+        "        working-directory: rust\n        run: cargo test\n        run: cargo test\n",
+    )
+    (problem,) = kd_workflow.cargo_builds({"w.yml": twice}, root, _MEMBERS, [])[2]
+    assert "not valid YAML" in problem and "appears twice" in problem, problem
+    # The pinned workflow is read by the same loader.
+    assert (
+        "appears twice"
+        in kd_workflow.workflow_problems(
+            twice, ["ds-store"], ["x86_64-unknown-linux-gnu"], "j", []
+        )[0]
+    )
+
+
+# What a Rust source says when it writes to the authority with SQL of its own. The policy's reason
+# for ds-doors is held to this reading. It is a reading of text, and its limit is stated: a statement
+# assembled from pieces of text (`+`, `push_str`, `concat!`), or from a table name that is not in the
+# same string literal as the keyword, is reported with the table `?` when the keyword stands alone
+# and is not seen when it does not.
+_SQL_TABLE = r"([A-Za-z_][\w.]*|\{[^{}]*\})"
+_SQL_WRITE = re.compile(
+    rf"\b(?:INSERT(?: OR \w+)? INTO|REPLACE INTO|DELETE FROM)\b ?{_SQL_TABLE}?"
+    rf"|\bUPDATE(?: OR \w+)? {_SQL_TABLE} SET\b",
+    re.IGNORECASE,
+)
+
+
+def _sql_writes(text: str) -> list[str]:
+    """The table of every INSERT, REPLACE, UPDATE and DELETE statement in Rust source text, in the
+    order they stand: upper or lower case, a line break or a ``\\n`` escape or a ``\\`` continuation
+    between the words, ``INSERT OR REPLACE``, a bare ``REPLACE INTO``, and a statement built with
+    ``format!`` (its table is the placeholder, ``{}`` or ``{name}``). Comments are not code."""
+    text = re.sub(r"/\*.*?\*/", " ", text, flags=re.DOTALL)
+    text = re.sub(r"//[^\n]*", " ", text)
+    text = re.sub(r"\\\r?\n\s*", " ", text)  # a string literal continued on the next line
+    text = re.sub(r"\\[nrt]", " ", text)  # an escape inside the literal
+    return [a or b or "?" for a, b in _SQL_WRITE.findall(" ".join(text.split()))]
+
+
+_SQL_SPELLINGS = [
+    ('"INSERT INTO t (a) VALUES (?)"', ["t"]),
+    ('"insert into t (a) values (?)"', ["t"]),
+    ('"Insert Into t (a)"', ["t"]),
+    (r'"INSERT\nINTO t (a)"', ["t"]),
+    ('"INSERT\n    INTO t (a)"', ["t"]),
+    ('"INSERT \\\n      INTO t (a)"', ["t"]),
+    ('"INSERT INTO \\\n      t (a)"', ["t"]),
+    ('"INSERT OR REPLACE INTO t (a)"', ["t"]),
+    ('"insert or ignore into t (a)"', ["t"]),
+    ('"REPLACE INTO t (a)"', ["t"]),
+    ('"replace into t (a)"', ["t"]),
+    ('"UPDATE t SET a = ?"', ["t"]),
+    ('"update t set a = ?"', ["t"]),
+    ('"UPDATE t \\\n      SET a = ?"', ["t"]),
+    (r'"UPDATE\n  t SET a = 1"', ["t"]),
+    ('"UPDATE OR ROLLBACK t SET a = 1"', ["t"]),
+    ('"DELETE FROM t WHERE x = ?"', ["t"]),
+    (r'"delete\nfrom t"', ["t"]),
+    ('format!("INSERT INTO {table} (a) VALUES (?)")', ["{table}"]),
+    ('format!("UPDATE {} SET a = ?", name)', ["{}"]),
+    ('format!("delete from {t} where x = ?")', ["{t}"]),
+    ('"INSERT INTO " + name', ["?"]),
+    ('"INSERT INTO a (x) VALUES (1); update b set y = 2; DELETE FROM c"', ["a", "b", "c"]),
+    # not writes
+    ('"SELECT * FROM t WHERE a = 1"', []),
+    ("// INSERT INTO t is what this does", []),
+    ("/* update t set a = 1 */ let x = 1;", []),
+    ("/// DELETE FROM t\nfn f() {}", []),
+    ("v.insert(0, x); let update = 1;", []),
+]
+
+
+@pytest.mark.parametrize("source, tables", _SQL_SPELLINGS)
+def test_the_sql_write_reader_sees_case_line_breaks_and_format_strings(source, tables):
+    """The reader behind the reasons of ds-doors read one upper-case spelling on one line."""
+    assert _sql_writes(source) == tables, source
+
+
 def test_the_workspace_a_build_runs_in_is_read_from_the_directory(tmp_path):
     """A build in a workspace other than ``rust/`` is named in the policy or refused, and the
     step's directory, the job's and the workflow's all count."""
@@ -5167,9 +5551,13 @@ def test_a_shell_the_reader_does_not_know_is_refused_for_a_step_that_runs_cargo(
         set(ask("sh -e {0}", defaults=inside)[0]) == {"ds-new"}
         and not ask("sh", defaults=inside)[2]
     )
-    for shell in ("pwsh", "powershell", "cmd", "python", "ruby {0}"):
+    for shell in ("pwsh", "powershell", "cmd"):
         (problem,) = ask(shell, defaults=inside)[2]
         assert f"runs cargo under `shell: {shell}`" in problem, problem
+    for shell in ("python", "ruby {0}"):  # not shell at all: refused as that too (`unread_steps`)
+        problems = ask(shell, defaults=inside)[2]
+        assert any(f"runs cargo under `shell: {shell}`" in p for p in problems), problems
+        assert any(f"runs `shell: {shell.split()[0]}`" in p for p in problems), problems
     (continued,) = ask(None, defaults=inside)[2]
     assert "a line continued with a backslash and sets no `shell`" in continued, continued
     # A shell set for the job's steps counts, and one line with no continuation is read as it is.
