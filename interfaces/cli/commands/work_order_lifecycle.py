@@ -327,6 +327,7 @@ def _work_order_ask_operator(
     Nothing is confirmed here. The confirmation is `challenge-answer`, which needs a real
     terminal; the ask names that command and says a reply in the chat does not stand in for it.
     """
+    from core.config.paths import claude_config_root
     from core.installed_runtime import resolve_installed_runtime_paths
     from core.work_orders import harness_prompt, owner_challenge
 
@@ -337,6 +338,7 @@ def _work_order_ask_operator(
         work_order_id,
         owner_challenge.ASK_ACTS[act],
         db_path=db_path,
+        config_root=claude_config_root(),
         gates=[g for g in (gates or "").split(",") if g.strip()],
         reason=reason,
         reason_kind=reason_kind,
@@ -359,8 +361,11 @@ def _work_order_ask_operator(
             " stop. It is a recorded label plus a cross-check of Claude Code's own transcript, not"
             " a security boundary. It is recorded only if the operator has installed the"
             " recording hook (docs/CLI.md), and the act that uses it re-checks the transcript and"
-            " refuses unless a person made the permission decision; if"
-            " the close is refused as unanswered, use say_to_operator."
+            " refuses unless that transcript shows a person made the permission decision. The"
+            " transcript is read from the Claude Code config root this ask was raised under"
+            f" ({harness_prompt.pinned_root(record)[0]}), chosen by the process that raised it and"
+            " not by the one that closes; if the close is refused as unanswered, use"
+            " say_to_operator."
         )
     print(json.dumps(result, indent=2))
     return 0 if result.get("ok") else 1

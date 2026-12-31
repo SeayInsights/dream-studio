@@ -165,20 +165,19 @@ def _is_evidence(evidence: Any) -> bool:
     )
 
 
-def transcript_refusal(record: dict[str, Any], config_root: Path | None = None) -> str | None:
+def transcript_refusal(record: dict[str, Any]) -> str | None:
     """For an ask answered through the harness prompt, why the transcript does not bear it out.
 
     A ``harness-prompt`` answer is a label until the harness' own transcript shows a person made
     the permission decision (``harness_prompt.transcript_problem``); ``None`` for any other source.
+    The transcript is looked for under the config root the ask was raised under, not under the
+    spending process's own (``harness_prompt.pinned_root``).
     """
     if record.get("answered_via") != "harness-prompt":
         return None
-    from core.config.paths import claude_config_root
     from core.work_orders import harness_prompt
 
-    return harness_prompt.transcript_problem(
-        record, record.get("answered_evidence"), config_root or claude_config_root()
-    )
+    return harness_prompt.transcript_problem(record, record.get("answered_evidence"))
 
 
 def _connect(db_path: Path):
@@ -208,9 +207,15 @@ def issue(
     reason: str | None = None,
     reason_kind: str | None = None,
     ttl_minutes: int = MAX_TTL_MINUTES,
+    config_root: Path | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Write a challenge. Refuses (never raises) on anything it cannot record."""
+    """Write a challenge. Refuses (never raises) on anything it cannot record.
+
+    An ask passes ``config_root``, the Claude Code config root of the process raising it; it is
+    written into the record so the transcript of a harness-prompt confirmation is read from there
+    and not from wherever the spending process points (``harness_prompt.pinned_root``).
+    """
     try:
         subject = _subject(act, gates, reason, reason_kind)
         ttl = max(1, min(int(ttl_minutes), MAX_TTL_MINUTES))
@@ -225,6 +230,11 @@ def issue(
             "issued_at": issued.isoformat(),
             "expires_at": (issued + timedelta(minutes=ttl)).isoformat(),
             "state": "issued",
+            **(
+                {"config_root": str(Path(config_root).absolute())}
+                if config_root is not None
+                else {}
+            ),
         }
         with _connect(db_path) as conn:
             exists = conn.execute(
