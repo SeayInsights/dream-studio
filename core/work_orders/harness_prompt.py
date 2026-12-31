@@ -24,7 +24,7 @@ THE OUTCOME IS CHECKED, NOT THE PAYLOAD (review of #1163). A payload piped into
 act. So ``record`` stores only a LABEL (``harness-prompt``) with the session and tool call the
 payload claims, and the act that CONSUMES the confirmation (a close grant, ``close --message``,
 ``close --force``) calls ``transcript_problem``: it finds Claude Code's own transcript for that
-session, derived here from the config root and the session id (a glob of
+session, derived here from the ask's config root and the session id (a glob of
 ``projects/*/<session id>.jsonl``; the project folder name is not rebuilt, its drive-letter case
 differs between VS Code and the CLI) and never from the payload, and requires the model's
 ``AskUserQuestion`` call (an ``assistant`` line) with this ask's exact question, header, options
@@ -36,7 +36,19 @@ is refused, whatever installed the hook (measured; a ``PermissionRequest`` hook'
 observed and is refused only because its source is not ``user_temporary``). It runs at consume
 time because the transcript line is not written yet when the ``PostToolUse`` hook runs
 (measured), and before the authority write lock is taken. Anything not found, not readable or not
-matching is a refusal that says why.
+matching is a refusal that says why. The file is streamed, so a transcript of hundreds of MB costs
+time, not memory.
+
+WHO CHOOSES THE ROOT (work order DEF-79). The config root the transcript is read from is the one
+the ASK records (``pinned_root``): ``ask-operator`` writes the root of the process that raised it,
+``record`` refuses unless the recording hook, which Claude Code itself launches, runs under the
+same root, and the spending act reads only that root and ignores its own ``CLAUDE_CONFIG_DIR``.
+So an agent cannot record under the real root and then spend with an environment pointing at a
+directory holding a transcript it wrote. It can still raise the ask under a root of its own and
+run ``record-prompt-answer`` itself under that root, since the agent runs both commands: the root
+is chosen by whoever raises the ask, which is the agent. The hook's agreement only stops a genuine
+confirmation landing under a root other than the ask's. That is a same-user residual like the
+others below.
 
 WHAT THIS PROVES: Claude Code recorded a person-answered permission decision for this exact
 question. WHAT IT DOES NOT: an agent that can append a line to the transcript file as the same
@@ -81,9 +93,17 @@ RECORDED_NOTE = (
     " close --force) checks Claude Code's own transcript then, and refuses without it."
 )
 _NONCE = re.compile(r"\b[0-9a-f]{32}\b")
-#: A hook payload is a few KB; a transcript of a long session is tens of MB.
+#: A hook payload is a few KB; a transcript of a long session is hundreds of MB.
 MAX_PAYLOAD = 1 << 20
-_MAX_TRANSCRIPT = 256 << 20
+#: The most bytes of one transcript that are scanned. The file is streamed, so this bounds time, not
+#: memory; a real transcript on the operator's machine was already 189 MiB.
+_MAX_TRANSCRIPT = 1 << 30
+#: The longest transcript line that is held in memory (the api-request-blob copies are the big ones).
+_MAX_LINE = 64 << 20
+_RETRY = "the line for the answer can be a moment behind, so retry before concluding it is absent"
+#: Permission modes in which no real ``permissionDecision.source`` has been captured (all measured
+#: data is the default mode); a refusal under one names the terminal route.
+_UNMEASURED_MODES = ("bypassPermissions", "auto", "plan", "acceptEdits", "dontAsk")
 #: Events whose hooks can answer an AskUserQuestion for the operator.
 _ANSWERING_EVENTS = ("PreToolUse", "PermissionRequest")
 
@@ -213,18 +233,90 @@ def _transcripts(config_root: Path, session_id: str) -> list[Path]:
 
 
 def _lines_for(path: Path, use_id: str, limit: int) -> tuple[list[tuple[int, str]], str | None]:
-    """The lines of one transcript that mention a tool call id, with their positions, or why not."""
+    """The lines of one transcript that mention a tool call id, with their positions, or why not.
+
+    The file is STREAMED a line at a time and only the lines that carry the id are kept and decoded,
+    so memory does not grow with the transcript (a real one is already 189 MiB; reading it whole
+    took about 1 GiB). The cap is on the bytes scanned, not on the size of the file on disk. A line
+    is a run of bytes up to ``\\n`` (not ``str.splitlines``, which also breaks on U+2028 and the
+    like that JSON leaves raw inside a string). A leading UTF-8 byte order mark is accepted: no
+    writer of these files adds one, and refusing it would refuse a genuine confirmation for an
+    encoding detail that proves nothing either way.
+    """
+    needle = use_id.encode("utf-8")
+    kept: list[tuple[int, str]] = []
+    scanned = number = 0
     try:
-        if path.stat().st_size > limit:
-            return [], "the transcript is too large to check"
-        text = path.read_text(encoding="utf-8")
+        with path.open("rb") as handle:
+            while chunk := handle.readline(_MAX_LINE + 1):
+                scanned += len(chunk)
+                if scanned > limit:
+                    return [], "the transcript is too large to check"
+                if len(chunk) > _MAX_LINE and not chunk.endswith(b"\n"):
+                    # A line longer than any real one is not held: it is skipped, unless it carries
+                    # the id (an id split across two reads is found through the carried tail).
+                    carried = chunk[-len(needle) :]
+                    found = needle in chunk
+                    while tail := handle.readline(_MAX_LINE):
+                        scanned += len(tail)
+                        if scanned > limit:
+                            return [], "the transcript is too large to check"
+                        found = found or needle in carried + tail
+                        carried = tail[-len(needle) :]
+                        if tail.endswith(b"\n"):
+                            break
+                    if found:
+                        return (
+                            [],
+                            f"a transcript line that carries the tool call is over {_MAX_LINE} bytes",
+                        )
+                elif needle in chunk:
+                    text = chunk.decode("utf-8-sig" if number == 0 else "utf-8")
+                    kept.append((number, text))
+                number += 1
     except (OSError, UnicodeDecodeError) as exc:
         return [], f"the transcript cannot be read ({type(exc).__name__})"
-    return [(n, ln) for n, ln in enumerate(text.splitlines()) if use_id in ln], None
+    return kept, None
+
+
+def pinned_root(ask: dict[str, Any]) -> tuple[Path | None, str | None]:
+    """The Claude Code config root this ask was raised under, or why the ask names none.
+
+    THE ROOT IS PINNED TO THE ASK. ``ds work-order ask-operator`` writes the root of the process
+    that raised it (``CLAUDE_CONFIG_DIR``, else the active profile's, else ``~/.claude``) into the
+    ask, and the transcript is looked for there and nowhere else. The process that SPENDS the
+    confirmation is never asked: its environment is whatever the caller sets, and an agent that
+    could choose the root at spend time would point it at a directory holding a transcript it wrote
+    itself. What this does not do: the process that raises the ask chooses the root, and the agent
+    runs that process, so an agent can raise an ask under a root of its own and write a transcript
+    there; ``record`` only requires the recording hook (Claude Code's own process) to agree with it.
+    """
+    root = ask.get("config_root")
+    if not isinstance(root, str) or not root or not Path(root).is_absolute():
+        return None, (
+            "this ask records no usable Claude Code config root (it was raised by an older ds, or"
+            " by hand); raise a new ask"
+        )
+    return Path(root), None
+
+
+def _mode_note(mode: Any) -> str:
+    """Said when the session ran in a mode whose permission decisions have not been measured."""
+    if mode in _UNMEASURED_MODES:
+        return (
+            f"; the session ran in permission mode {mode!r}, in which what a person's answer looks"
+            " like in the transcript has not been measured, so a genuine confirmation can be"
+            " refused here: confirm at a terminal with `ds work-order challenge-answer`"
+        )
+    return ""
+
+
+def _same_root(left: str, right: str | Path) -> bool:
+    return os.path.normcase(os.path.abspath(left)) == os.path.normcase(os.path.abspath(right))
 
 
 def transcript_problem(
-    ask: dict[str, Any], evidence: Any, config_root: Path, *, max_bytes: int | None = None
+    ask: dict[str, Any], evidence: Any, *, max_bytes: int | None = None
 ) -> str | None:
     """Why the harness' own transcript does not show a person confirming this ask, or ``None``.
 
@@ -238,9 +330,13 @@ def transcript_problem(
     and whose answers map the question to the confirm option. Only ``assistant`` and ``user`` lines
     count: Claude Code also writes ``api-request-blob`` lines that re-embed the same blocks. Anything
     it cannot find, read or parse is a refusal. An agent that can append a line to that file as the
-    same user, or an SDK host answering ``canUseTool``, is not caught.
+    same user, or an SDK host answering ``canUseTool``, is not caught. The transcript is looked for
+    under the config root recorded with the ask (``pinned_root``), never under this process's own.
     """
     why = "the harness' own transcript does not show the operator confirming this ask: "
+    config_root, unpinned = pinned_root(ask)
+    if config_root is None:
+        return why + str(unpinned)
     if not isinstance(evidence, dict):
         return why + "no session or tool call was recorded with the answer"
     try:
@@ -254,8 +350,7 @@ def transcript_problem(
     if len(found) != 1:
         return why + (
             f"{len(found)} transcripts of session {session} under {config_root / 'projects'}"
-            " (none is written for a session run without a transcript; the line for the answer"
-            " can also be a moment behind, so retry before concluding it is absent)"
+            f" (none is written for a session run without a transcript; {_RETRY})"
         )
     lines, unread = _lines_for(
         found[0], use_id, _MAX_TRANSCRIPT if max_bytes is None else max_bytes
@@ -296,10 +391,13 @@ def transcript_problem(
     if misplaced:
         return why + f"tool call {use_id} appears on a line of the wrong role"
     if len(calls) != 1 or len(results) != 1:
-        return why + (
+        refusal = (
             f"{len(calls)} AskUserQuestion calls and {len(results)} results carry tool call"
             f" {use_id} (one of each is needed)"
         )
+        # The call line is written when the model asks; the result line only once the operator has
+        # answered, and it can trail the hook. That one case is a wait, not a refusal for good.
+        return why + refusal + (f"; {_RETRY}" if len(calls) == 1 and not results else "")
     (call_at, _, call), (result_at, result, result_block) = calls[0], results[0]
     if call_at >= result_at:
         return why + f"the result of tool call {use_id} is not after the call"
@@ -330,7 +428,7 @@ def transcript_problem(
     if decision.get("source") != "user_temporary":
         return why + (
             f"the question was answered by source {decision.get('source')!r}, not by a person"
-            " (a hook's answer says source 'hook')"
+            " (a hook's answer says source 'hook')" + _mode_note(evidence.get("permission_mode"))
         )
     outcome = result.get("toolUseResult")
     answers = outcome.get("answers") if isinstance(outcome, dict) else None
@@ -422,6 +520,16 @@ def record(
                 now=now,
             )
         return _refuse("the selection is not the confirm option; nothing recorded")
+    pinned, unpinned = pinned_root(ask)
+    if pinned is None:
+        return _refuse(str(unpinned))
+    if not _same_root(str(pinned), config_root):
+        return _refuse(
+            f"this hook runs under Claude Code config root {config_root}, but the ask was raised"
+            f" under {pinned}, and a confirmation is read from the root the ask names; raise the"
+            " ask from the session that will confirm it. Nothing recorded"
+        )
+    evidence["config_root"] = str(pinned)
     projects = [d for d in (project_dir, payload.get("cwd")) if isinstance(d, str) and d]
     try:
         checked = answering_hooks(projects, config_root=config_root, managed=managed)
@@ -458,5 +566,6 @@ __all__ = [
     "question_text",
     "confirm_label",
     "answering_hooks",
+    "pinned_root",
     "transcript_problem",
 ]

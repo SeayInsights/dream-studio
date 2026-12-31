@@ -1712,7 +1712,7 @@ def test_a_confirmation_recorded_with_no_usable_session_or_tool_call_is_not_beli
     ask = _ask(home, wo, capsys)
     _transcript(config, ask)
 
-    why = transcript_problem(ask["challenge"], evidence, config)
+    why = transcript_problem(ask["challenge"], evidence)
 
     assert why and "does not show the operator confirming" in why
 
@@ -2001,7 +2001,7 @@ def test_a_session_id_that_is_not_a_uuid_is_never_a_glob(authority, prompt_env, 
     _transcript(config, ask)
     evidence = {"session_id": session, "tool_use_id": "toolu_1"}
 
-    why = transcript_problem(ask["challenge"], evidence, config)
+    why = transcript_problem(ask["challenge"], evidence)
 
     assert why and "is not a session id" in why, why
 
@@ -2023,7 +2023,7 @@ def test_a_transcript_over_the_size_cap_is_refused_unread(
 ):
     from core.work_orders import harness_prompt
 
-    assert harness_prompt._MAX_TRANSCRIPT == 256 << 20
+    assert harness_prompt._MAX_TRANSCRIPT == 1 << 30
     home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
     path = _transcript(config, ask)
     monkeypatch.setattr(harness_prompt, "_MAX_TRANSCRIPT", path.stat().st_size - 1)
@@ -2158,3 +2158,375 @@ def test_a_recorded_label_says_it_is_unproved_until_it_is_spent(
     assert _artifacts(db, wo, "challenge:%")[0]["state"] == kept
     if act == "grant-close":
         assert recorded["grant"]["state"] == "granted"
+
+
+# ---- work order DEF-79: the root the transcript is read from, streaming, and pinned checks -----
+# Review of #1165 found that the transcript root was read from CLAUDE_CONFIG_DIR in the process that
+# SPENDS the confirmation, and the spender is the agent: record under the default root, then close
+# with CLAUDE_CONFIG_DIR pointing at a directory holding a forged transcript. The ask now records
+# the root it was raised under and the spender never chooses.
+
+
+def _elsewhere(tmp_path, name):
+    other = tmp_path / name
+    other.mkdir()
+    return other
+
+
+@pytest.mark.parametrize("act", ["grant-close", "message-close", "force-close"])
+def test_a_confirmation_is_read_from_the_config_root_recorded_with_the_ask(
+    authority, prompt_env, monkeypatch, capsys, tmp_path, act
+):
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys, act)
+    assert ask["challenge"]["config_root"] == str(config)
+    forged_root = _elsewhere(tmp_path, "agent-config")
+    _transcript(forged_root, ask)  # a transcript the agent wrote under a root of its choosing
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(forged_root))
+    refused = _act(home, wo, ask, act, capsys)
+
+    assert refused["ok"] is False and "0 transcripts of session" in refused["error"], refused
+    assert str(config / "projects") in refused["error"], "the recorded root was searched"
+    assert status(db, wo) == "pushed"
+
+    # The genuine transcript is under the recorded root: an override at spend time changes nothing.
+    _transcript(config, ask)
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(_elsewhere(tmp_path, "empty-config")))
+    closed = _act(home, wo, ask, act, capsys)
+    assert closed["ok"] is True, closed
+    assert status(db, wo) == "closed"
+
+
+def test_the_recording_hook_must_run_under_the_root_the_ask_was_raised_under(
+    authority, prompt_env, monkeypatch, capsys, tmp_path
+):
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask(home, wo, capsys)
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(_elsewhere(tmp_path, "another-root")))
+    code, refused, err = _record(home, _payload(ask, project), monkeypatch, capsys)
+
+    assert code == 2 and refused["ok"] is False and "raised under" in err, (refused, err)
+    [record] = _artifacts(db, wo, "challenge:%")
+    assert record["state"] == "issued", "nothing was recorded under another root"
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(config))
+    code, recorded, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
+    assert code == 0 and recorded["ok"] is True, recorded
+    [record] = _artifacts(db, wo, "challenge:%")
+    assert record["answered_evidence"]["config_root"] == str(config)
+
+
+@pytest.mark.parametrize("root", [None, "", "relative/root", 7, ["x"]])
+def test_an_ask_that_records_no_usable_config_root_is_never_confirmed_by_a_transcript(
+    authority, prompt_env, monkeypatch, capsys, root
+):
+    """An ask raised by hand or by an older ds names no root, so it falls back to none."""
+    from core.work_orders.harness_prompt import transcript_problem
+
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    _transcript(config, ask)
+    evidence = {"session_id": _SESSION, "tool_use_id": "toolu_1"}
+    record = {k: v for k, v in ask["challenge"].items() if k != "config_root"}
+    if root is not None:
+        record["config_root"] = root
+
+    why = transcript_problem(record, evidence)
+
+    assert why and "no usable Claude Code config root" in why, why
+
+
+def test_an_unpinned_ask_is_not_recorded_either(authority, prompt_env, monkeypatch, capsys):
+    from core.work_orders import owner_challenge
+
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask(home, wo, capsys)
+    conn = sqlite3.connect(str(db))
+    conn.execute(
+        "UPDATE business_work_order_artifacts SET content = replace(content, ?, '\"was\"')"
+        " WHERE work_order_id = ? AND instance_key LIKE 'challenge:%'",
+        ('"config_root"', wo),
+    )
+    conn.commit()
+    conn.close()
+    assert "config_root" not in json.dumps(_artifacts(db, wo, "challenge:%"))
+
+    code, refused, err = _record(home, _payload(ask, project), monkeypatch, capsys)
+
+    assert code == 2 and "no usable Claude Code config root" in err, (refused, err)
+    assert owner_challenge.ASK_ACTS  # the ask itself is untouched apart from the missing field
+
+
+def test_the_ask_tells_the_agent_which_root_decides_and_who_chose_it(authority, prompt_env, capsys):
+    home, db = authority
+    config, _project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+
+    ask = _ask(home, wo, capsys)
+
+    assert str(config) in ask["next"]
+    assert "chosen by the process that raised it" in ask["next"]
+    assert "not by the one that closes" in ask["next"]
+    assert "refuses unless a person made" not in ask["next"], "it oversold what is checked"
+
+
+def test_the_docs_say_who_chooses_the_root_and_what_a_confirmation_does_not_prove():
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    cli = (root / "docs" / "CLI.md").read_text(encoding="utf-8")
+    rules = (root / "canonical" / "rules.yml").read_text(encoding="utf-8")
+    for name, text in (("docs/CLI.md", cli), ("canonical/rules.yml", rules)):
+        flat = " ".join(text.split())
+        for part in (
+            "root recorded with the ask",
+            "chosen by whoever raises the ask",
+            "an SDK `canUseTool` host" if name == "docs/CLI.md" else "an SDK canUseTool host",
+            (
+                "plants the session id"
+                if name == "canonical/rules.yml"
+                else "plants the same session id"
+            ),
+            "Do not" if name == "docs/CLI.md" else "Do-not",
+        ):
+            assert part in flat, (name, part)
+
+
+# -- a result line that trails the call is a wait, not a refusal for good
+
+
+def test_a_call_with_no_result_line_yet_says_to_retry(authority, prompt_env, monkeypatch, capsys):
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    _transcript(config, ask, edit=lambda lines: lines[:2])
+
+    refused = _act(home, wo, ask, "message-close", capsys)
+
+    assert refused["ok"] is False, refused
+    assert "1 AskUserQuestion calls and 0 results" in refused["error"], refused
+    assert "retry" in refused["error"]
+    _transcript(config, ask)
+    assert _act(home, wo, ask, "message-close", capsys)["ok"] is True
+
+
+def test_a_result_with_no_call_or_a_second_result_is_not_told_to_retry(
+    authority, prompt_env, monkeypatch, capsys
+):
+    """Waiting helps only when the call is there and the answer is not: other counts are for good."""
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    for edit in (lambda lines: [lines[0], lines[2]], _two_results):
+        _transcript(config, ask, edit=edit)
+        refused = _act(home, wo, ask, "message-close", capsys)
+        assert refused["ok"] is False and "one of each is needed" in refused["error"], refused
+        assert "retry" not in refused["error"], refused
+
+
+# -- the transcript is streamed
+
+
+def _filler(megabytes):
+    line = json.dumps({"type": "user", "message": {"role": "user", "content": "x" * 1000}})
+    return [line] * (megabytes * 1024)
+
+
+def test_a_transcript_is_streamed_so_memory_does_not_grow_with_it(
+    authority, prompt_env, monkeypatch, capsys
+):
+    """A real transcript on this machine is 189 MiB and was read whole (about 1 GiB peak)."""
+    import tracemalloc
+
+    from core.work_orders.harness_prompt import transcript_problem
+
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    filler = _filler(48)
+    path = _transcript(config, ask, edit=lambda lines: [*filler, *lines, *filler])
+    assert path.stat().st_size > 90 << 20
+    evidence = {"session_id": _SESSION, "tool_use_id": "toolu_1", "permission_mode": "default"}
+
+    tracemalloc.start()
+    try:
+        why = transcript_problem(ask["challenge"], evidence)
+        _current, peak = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+
+    assert why is None, why
+    assert (
+        peak < 8 << 20
+    ), f"{peak >> 20} MiB held while checking a {path.stat().st_size >> 20} MiB file"
+
+
+def _small_line_cap(monkeypatch, config, ask, cap=4096):
+    """Lower the longest line that is held, below the noise but above every line the ask writes."""
+    from core.work_orders import harness_prompt
+
+    longest = max(len(ln) for ln in _transcript(config, ask).read_bytes().splitlines())
+    assert longest < cap, longest
+    monkeypatch.setattr(harness_prompt, "_MAX_LINE", cap)
+    return cap
+
+
+def test_a_line_longer_than_any_real_one_is_skipped_when_it_does_not_carry_the_call(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    cap = _small_line_cap(monkeypatch, config, ask)
+    heavy = json.dumps({"type": "user", "blob": "y" * (5 * cap)})
+    _transcript(config, ask, edit=lambda lines: [lines[0], heavy, *lines[1:], heavy])
+
+    assert _act(home, wo, ask, "message-close", capsys)["ok"] is True
+
+
+def test_a_line_longer_than_any_real_one_that_carries_the_call_is_refused_wherever_the_id_falls(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    cap = _small_line_cap(monkeypatch, config, ask)
+    head = len('{"type": "user", "blob": "')
+    # The first read is cap + 1 bytes and each later one cap: put the id wholly inside, across and
+    # wholly after each read boundary (it is 7 bytes, so it straddles from 6 bytes before to 1).
+    boundaries = [cap + 1, 2 * cap + 1, 3 * cap + 1]
+    offsets = [10] + [b - head - k for b in boundaries for k in (0, 1, 3, 6, 7)]
+    for offset in offsets:
+        mention = "z" * offset + "toolu_1" + "z" * (5 * cap - offset)
+        noise = json.dumps({"type": "user", "blob": mention})
+        _transcript(config, ask, edit=lambda ls, n=noise: [ls[0], n, *ls[1:]])
+
+        refused = _act(home, wo, ask, "message-close", capsys)
+
+        assert refused["ok"] is False and f"is over {cap} bytes" in refused["error"], (
+            offset,
+            refused,
+        )
+    assert status(db, wo) == "pushed"
+
+
+def test_a_utf8_byte_order_mark_at_the_start_of_a_transcript_is_accepted(
+    authority, prompt_env, monkeypatch, capsys
+):
+    """Real transcripts have none; a BOM proves nothing either way, so it is not a refusal."""
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    path = _transcript(config, ask, edit=lambda lines: lines[1:])  # the call is the first line
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+
+    assert _act(home, wo, ask, "message-close", capsys)["ok"] is True
+
+
+def test_a_line_with_a_raw_unicode_line_separator_is_one_line(
+    authority, prompt_env, monkeypatch, capsys
+):
+    """JSON leaves U+2028 raw inside a string; str.splitlines broke the result line there."""
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    path = _transcript(config, ask)
+    lines = [json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()]
+    lines[2]["message"]["content"][0]["content"] = "answered\u2028and\u0085more\x0bhere"
+    path.write_bytes(
+        "".join(json.dumps(ln, ensure_ascii=False) + "\n" for ln in lines).encode("utf-8")
+    )
+    assert "\u2028".encode("utf-8") in path.read_bytes()
+
+    assert _act(home, wo, ask, "message-close", capsys)["ok"] is True
+
+
+def test_bytes_that_are_not_utf8_on_a_line_that_never_mentions_the_call_are_ignored(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    path = _transcript(config, ask)
+    path.write_bytes(b"\xff\xfe not utf-8 \n" + path.read_bytes())
+
+    assert _act(home, wo, ask, "message-close", capsys)["ok"] is True
+
+
+def test_bytes_that_are_not_utf8_on_the_line_that_carries_the_call_are_a_refusal(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    path = _transcript(config, ask)
+    path.write_bytes(path.read_bytes().replace(b'"answered"', b'"answered \xff"'))
+
+    refused = _act(home, wo, ask, "message-close", capsys)
+
+    assert refused["ok"] is False and "cannot be read (UnicodeDecodeError)" in refused["error"]
+    assert status(db, wo) == "pushed"
+
+
+# -- the call is pinned to the tool the ask names, and the prompt carries its limit
+
+
+def _renamed(name):
+    def edit(lines):
+        call = json.loads(json.dumps(lines[1]["message"]["content"][0]))
+        call["name"] = name
+        lines[1] = {**lines[1], "message": {**lines[1]["message"], "content": [call]}}
+        return lines
+
+    return edit
+
+
+@pytest.mark.parametrize(
+    "name", ["Bash", "mcp__other__AskUserQuestion", "askuserquestion", "AskUserQuestion2", ""]
+)
+def test_a_person_approving_another_tools_prompt_does_not_confirm_the_ask(
+    authority, prompt_env, monkeypatch, capsys, name
+):
+    """A permission prompt for another tool whose input happens to carry the ask's question and the
+    ask's tool call id is a person approving THAT tool, not answering the question."""
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    _transcript(config, ask, edit=_renamed(name))
+
+    refused = _act(home, wo, ask, "message-close", capsys)
+
+    assert refused["ok"] is False and "is not one AskUserQuestion call" in refused["error"], refused
+    assert status(db, wo) == "pushed"
+
+
+def test_the_prompt_the_agent_puts_carries_the_limit_note(authority, prompt_env, capsys):
+    from core.work_orders import harness_prompt
+
+    home, db = authority
+    wo, _tasks = seed_work_order(db, home)
+
+    prompt = _ask(home, wo, capsys)["harness_prompt"]
+
+    assert prompt["limit"] == harness_prompt.LIMIT_NOTE
+    assert "not a security boundary" in prompt["limit"]
+    assert "same user" in prompt["limit"]
+
+
+# -- a refusal in a permission mode nobody has measured names the way out
+
+
+@pytest.mark.parametrize("mode", ["bypassPermissions", "auto", "plan"])
+def test_a_refusal_in_an_unmeasured_permission_mode_names_the_terminal_route(
+    authority, prompt_env, monkeypatch, capsys, mode
+):
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask(home, wo, capsys)
+    assert _record(home, _payload(ask, project, permission_mode=mode), monkeypatch, capsys)[0] == 0
+    _transcript(config, ask, decision={"decision": "accept", "source": "config"})
+
+    refused = _message_close(home, wo, owner_answer=ask["challenge"]["challenge_id"])
+
+    assert refused["ok"] is False and "not by a person" in refused["error"], refused
+    assert f"permission mode '{mode}'" in refused["error"]
+    assert "challenge-answer" in refused["error"] and "not been measured" in refused["error"]
+
+
+def test_a_refusal_in_the_default_mode_adds_no_mode_note(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    _transcript(config, ask, decision=_HOOK)
+
+    refused = _act(home, wo, ask, "message-close", capsys)
+
+    assert "not by a person" in refused["error"] and "permission mode" not in refused["error"]

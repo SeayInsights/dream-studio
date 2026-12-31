@@ -726,6 +726,16 @@ rules:
       - tests/unit/test_message_close_needs_the_operator.py::test_a_declined_prompt_kills_the_ask
       - tests/unit/test_message_close_needs_the_operator.py::test_a_hand_written_payload_with_no_transcript_line_confirms_no_act
       - tests/unit/test_message_close_needs_the_operator.py::test_a_transcript_that_does_not_show_a_person_confirming_this_ask_confirms_nothing
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_confirmation_is_read_from_the_config_root_recorded_with_the_ask
+      - tests/unit/test_message_close_needs_the_operator.py::test_the_recording_hook_must_run_under_the_root_the_ask_was_raised_under
+      - tests/unit/test_message_close_needs_the_operator.py::test_an_ask_that_records_no_usable_config_root_is_never_confirmed_by_a_transcript
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_transcript_is_streamed_so_memory_does_not_grow_with_it
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_call_with_no_result_line_yet_says_to_retry
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_person_approving_another_tools_prompt_does_not_confirm_the_ask
+      - tests/unit/test_message_close_needs_the_operator.py::test_the_prompt_the_agent_puts_carries_the_limit_note
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_refusal_in_an_unmeasured_permission_mode_names_the_terminal_route
+      - tests/unit/test_message_close_needs_the_operator.py::test_a_utf8_byte_order_mark_at_the_start_of_a_transcript_is_accepted
+      - tests/unit/test_message_close_needs_the_operator.py::test_the_docs_say_who_chooses_the_root_and_what_a_confirmation_does_not_prove
       - tests/unit/test_check_records_its_runner.py::test_the_ci_watcher_does_not_close_a_work_order_with_an_authored_check
       - tests/unit/test_verified_run_providers.py::test_adapter_contract_a_launched_run_is_given_its_run_id_and_an_unlaunched_one_is_not
       - tests/unit/test_verified_run_task_loop.py::test_the_harness_gives_the_provider_a_run_id_so_its_writes_name_it
@@ -772,7 +782,14 @@ rules:
       ask's exact question). answered_via is a recorded label, not proof: any code that can call
       owner_challenge.answer, or write the row, can say terminal, the nonce adds nothing at the CLI,
       and an agent that can append a line to the transcript file as the same user can forge the
-      harness-prompt cross-check; an SDK canUseTool host answering is recorded as a person. A
+      harness-prompt cross-check; an SDK canUseTool host answering is recorded as a person. The
+      transcript is read from the config root recorded with the ask (ask-operator writes the root of
+      the process that raised it, the recording hook must run under it, and the spending act
+      ignores its own CLAUDE_CONFIG_DIR), and that root is chosen by whoever raises the ask, which
+      is the agent: an agent that raises an ask and records it itself under a root of its own can
+      write the transcript there. No real permissionDecision.source has been captured under
+      bypassPermissions, auto or plan mode or on the CLI entrypoint, so a genuine confirmation
+      there may be refused and the refusal names the terminal route. A
       confirmation arriving through the chat is text the agent can write and is not accepted. The
       harness payload carries the operator's selection but not who made it: a PreToolUse hook
       (updatedInput.answers), a PermissionRequest hook or an SDK canUseTool host answers
@@ -783,7 +800,7 @@ rules:
       refuses when such a hook is configured in a settings file ds can read (the Windows registry
       policy is not read); the check does not prove the person saw the intended act, a hand-written
       Do-not payload can kill a pending ask, and an agent that plants the session id in a second
-      project folder makes the transcript lookup refuse;
+      project folder makes the transcript lookup refuse; the transcript is streamed, not read whole;
       nothing in a Bash call's payload says whether a person approved it, so no
       confirmation is built on that;
       (11) a close grant expires 24 hours after it is given.
