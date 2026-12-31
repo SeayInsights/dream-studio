@@ -11,7 +11,7 @@ calls are marked **NETWORK** — they are always opt-in.
 `ds --home <dir>` sets `DREAM_STUDIO_HOME`, both alternate names, `DS_SPOOL_ROOT` and
 `DREAM_STUDIO_DB_PATH` from `<dir>` for the length of the command, over any inherited
 value, and restores them afterwards. Every location derived from the home follows it.
-A variable that names ONE location -- `DS_DIAGNOSTICS_DIR`, `WORK_ORDER_ROOT`,
+A variable that names ONE location -- `DS_DIAGNOSTICS_DIR`,
 `DREAM_STUDIO_CORRECTIONS_PATH` and the like below -- is an explicit override of that
 location, and it still wins: set it only where you mean it.
 
@@ -23,7 +23,6 @@ location, and it still wins: set it only where you mean it.
 | `DS_HOME` | Same as above | Alternate name read by the event-enqueue hook. |
 | `DREAM_STUDIO_DB_PATH` | `$DREAM_STUDIO_HOME/state/studio.db` | Override the SQLite authority database path. Useful for CI isolation. |
 | `DS_SPOOL_ROOT` | `$DREAM_STUDIO_HOME/spool` | Override the spool root directory. Used in tests to isolate writes. |
-| `WORK_ORDER_ROOT` | `$DREAM_STUDIO_HOME/work-orders` | Override work order storage root. |
 | `DREAM_STUDIO_CORRECTIONS_PATH` | `$DREAM_STUDIO_HOME/corrections.jsonl` | Override corrections log path. |
 | `DS_DIAGNOSTICS_DIR` | `$DREAM_STUDIO_HOME/diagnostics` | Override diagnostics output directory. |
 | `DS_CWD_RESOLVER_ROOT` | Working directory of the process | Anchor path for CWD resolver. Set in tests to constrain resolution. |
