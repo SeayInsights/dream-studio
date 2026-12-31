@@ -9,17 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-_DISPATCHER_MARKERS = (
-    "hooks\\dispatch\\hooks.py",
-    "hooks/dispatch/hooks.py",
-    "runtime/dispatch/hooks",
-    "-m runtime.dispatch.hooks",  # module mode (an installed app)
-    "'dispatch'/'hooks.py'",
-    # The hook emitter release #879 wrote into settings.json without ``dream_studio_managed``; the
-    # module is deleted, so a group that still runs it prints "No module named" on every event.
-    "-m emitters.claude_code.run",
-    "emitters/claude_code/run.py",
-)
+from core.health.studio_hook_command import is_studio_hook_command
 
 
 def _check_dispatcher_hooks(claude_dir: Path) -> bool:
@@ -34,8 +24,7 @@ def _check_dispatcher_hooks(claude_dir: Path) -> bool:
         event_entries = hooks_section.get("UserPromptSubmit", [])
         for entry in event_entries:
             for h in entry.get("hooks", []):
-                cmd = h.get("command", "")
-                if any(m in cmd for m in _DISPATCHER_MARKERS):
+                if is_studio_hook_command(h.get("command")):
                     return True
         return False
     except Exception:
@@ -43,11 +32,14 @@ def _check_dispatcher_hooks(claude_dir: Path) -> bool:
 
 
 def retire_studio_hooks(claude_dir: Path) -> int:
-    """Remove Dream Studio's hook groups from ``<claude_dir>/settings.json``; return how many.
+    """Remove Dream Studio's hooks from ``<claude_dir>/settings.json``; return how many groups changed.
 
-    A group is Studio's when it carries ``dream_studio_managed`` or one of its hooks runs the
-    retired dispatcher or the retired Claude Code hook emitter. Other providers' groups, and every
-    other key, are left as they were. The file is rewritten only when something was removed.
+    A hook is Studio's when its command has the exact shape of one Studio wrote
+    (``core.health.studio_hook_command``), never when it merely mentions one. A group is retired
+    when it carries ``dream_studio_managed`` or when every hook in it is Studio's; a group that
+    holds Studio's hooks beside someone else's keeps the others and loses only Studio's. Other
+    providers' groups, and every other key, are left as they were. The file is rewritten only
+    when something changed.
     """
     import json
 
@@ -58,22 +50,23 @@ def retire_studio_hooks(claude_dir: Path) -> int:
     hooks_section = data.get("hooks")
     if not isinstance(hooks_section, dict):
         return 0
-    removed = 0
+    changed = 0
     for event, groups in list(hooks_section.items()):
         kept = []
         for group in groups:
-            commands = [str(h.get("command", "")) for h in group.get("hooks", [])]
-            ours = group.get("dream_studio_managed") or any(
-                m in c for c in commands for m in _DISPATCHER_MARKERS
-            )
-            if ours:
-                removed += 1
-            else:
-                kept.append(group)
+            hooks = group.get("hooks", [])
+            studio = [is_studio_hook_command(h.get("command")) for h in hooks]
+            if group.get("dream_studio_managed") or (studio and all(studio)):
+                changed += 1
+                continue
+            if any(studio):
+                group["hooks"] = [h for h, ours in zip(hooks, studio) if not ours]
+                changed += 1
+            kept.append(group)
         hooks_section[event] = kept
-    if removed:
+    if changed:
         settings_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-    return removed
+    return changed
 
 
 def _check_failed_events(dream_studio_home: Path) -> dict[str, int]:

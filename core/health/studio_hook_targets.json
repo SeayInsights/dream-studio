@@ -1,0 +1,23 @@
+{
+  "modules": [
+    "runtime.dispatch.hooks",
+    "emitters.claude_code.run",
+    "runtime.hooks.meta.on-edit-enforce",
+    "runtime.hooks.meta.on-stop-enforce"
+  ],
+  "scripts": [
+    "hooks/run.py",
+    "hooks/dispatch/hooks.py",
+    "runtime/dispatch/hooks.py",
+    "emitters/claude_code/run.py",
+    "runtime/hooks/meta/on-edit-enforce.py",
+    "runtime/hooks/meta/on-stop-enforce.py"
+  ],
+  "one_liner_call": "runpy.run_path",
+  "one_liner_paths": [
+    "'emitters'/'claude_code'/'run.py'",
+    "'dispatch'/'hooks.py'",
+    "'meta'/'on-edit-enforce.py'",
+    "'meta'/'on-stop-enforce.py'"
+  ]
+}

@@ -1,0 +1,374 @@
+[
+  {
+    "command": "echo 'see -m emitters.claude_code.run docs'",
+    "windows": false,
+    "studio": false,
+    "why": "the name inside a quoted argument of another program"
+  },
+  {
+    "command": "echo -m runtime.dispatch.hooks",
+    "windows": false,
+    "studio": false,
+    "why": "an echo that carries the flag and the name"
+  },
+  {
+    "command": "python -m emitters.claude_code.runner",
+    "windows": false,
+    "studio": false,
+    "why": "a module that starts with a studio module's name"
+  },
+  {
+    "command": "python -m emitters.claude_code.run_all",
+    "windows": false,
+    "studio": false,
+    "why": "a module that starts with a studio module's name"
+  },
+  {
+    "command": "python -m emitters.claude_code.run.sub",
+    "windows": false,
+    "studio": false,
+    "why": "a submodule of a studio module"
+  },
+  {
+    "command": "python -m emitters.claude_code.other",
+    "windows": false,
+    "studio": false,
+    "why": "a sibling module"
+  },
+  {
+    "command": "python -m emitters.claude_code.run.py",
+    "windows": false,
+    "studio": false,
+    "why": "the script's file name used as a module"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooks.extra",
+    "windows": false,
+    "studio": false,
+    "why": "a submodule of the dispatcher"
+  },
+  {
+    "command": "python -m runtime.dispatch.hooksx",
+    "windows": false,
+    "studio": false,
+    "why": "a module that starts with the dispatcher's name"
+  },
+  {
+    "command": "python -m myruntime.dispatch.hooks",
+    "windows": false,
+    "studio": false,
+    "why": "a module that ends with the dispatcher's name"
+  },
+  {
+    "command": "python /srv/myemitters/claude_code/run.py",
+    "windows": false,
+    "studio": false,
+    "why": "a directory whose name ends with a studio directory's"
+  },
+  {
+    "command": "python /x/hooks/dispatch/hooks.py.bak",
+    "windows": false,
+    "studio": false,
+    "why": "a file whose name starts with a studio script's"
+  },
+  {
+    "command": "python /x/hooks/dispatch/xhooks.py",
+    "windows": false,
+    "studio": false,
+    "why": "a file whose name ends with a studio script's"
+  },
+  {
+    "command": "python /x/hooks/run.py.js",
+    "windows": false,
+    "studio": false,
+    "why": "another tool's script"
+  },
+  {
+    "command": "node /x/hooks/dispatch/hooks.py",
+    "windows": false,
+    "studio": false,
+    "why": "a program that is not Python runs it"
+  },
+  {
+    "command": "node -m runtime.dispatch.hooks",
+    "windows": false,
+    "studio": false,
+    "why": "a program that is not Python takes -m"
+  },
+  {
+    "command": "notpython -m runtime.dispatch.hooks",
+    "windows": false,
+    "studio": false,
+    "why": "an interpreter name that only ends in python"
+  },
+  {
+    "command": "python my_script.py -m emitters.claude_code.run",
+    "windows": false,
+    "studio": false,
+    "why": "the studio module is an argument of the user's script"
+  },
+  {
+    "command": "python -m my.module emitters/claude_code/run.py",
+    "windows": false,
+    "studio": false,
+    "why": "the studio path is an argument of the user's module"
+  },
+  {
+    "command": "emitters.claude_code.run",
+    "windows": false,
+    "studio": false,
+    "why": "no interpreter"
+  },
+  {
+    "command": "-m emitters.claude_code.run",
+    "windows": false,
+    "studio": false,
+    "why": "no interpreter"
+  },
+  {
+    "command": "./run.py",
+    "windows": false,
+    "studio": false,
+    "why": "a bare script"
+  },
+  {
+    "command": "python -c \"print('emitters'/'claude_code'/'run.py')\"",
+    "windows": false,
+    "studio": false,
+    "why": "the one-liner path with no runpy call"
+  },
+  {
+    "command": "python -c \"import runpy; runpy.run_path('other.py')\"",
+    "windows": false,
+    "studio": false,
+    "why": "a runpy call on another script"
+  },
+  {
+    "command": "python -c \"import runpy; runpy.run_path(str(p/'myemitters'/'claude_code'/'run.py'))\"",
+    "windows": false,
+    "studio": false,
+    "why": "a runpy call on a look-alike path"
+  },
+  {
+    "command": "echo \"runpy.run_path 'emitters'/'claude_code'/'run.py'\"",
+    "windows": false,
+    "studio": false,
+    "why": "the one-liner text inside an echo"
+  },
+  {
+    "command": "python",
+    "windows": false,
+    "studio": false,
+    "why": "an interpreter alone"
+  },
+  {
+    "command": "python -m",
+    "windows": false,
+    "studio": false,
+    "why": "a dangling -m"
+  },
+  {
+    "command": "python -c",
+    "windows": false,
+    "studio": false,
+    "why": "a dangling -c"
+  },
+  {
+    "command": "python -X utf8",
+    "windows": false,
+    "studio": false,
+    "why": "only flags"
+  },
+  {
+    "command": "",
+    "windows": false,
+    "studio": false,
+    "why": "empty"
+  },
+  {
+    "command": "   ",
+    "windows": false,
+    "studio": false,
+    "why": "white space"
+  },
+  {
+    "command": "python -m Emitters.Claude_Code.Run",
+    "windows": false,
+    "studio": false,
+    "why": "a case variant of the module where the host is not Windows"
+  },
+  {
+    "command": "python /srv/Emitters/claude_code/run.py",
+    "windows": false,
+    "studio": false,
+    "why": "a case variant of the path where the host is not Windows"
+  },
+  {
+    "command": "/opt/ds/app/venv/bin/python -I -X utf8 -m emitters.claude_code.run UserPromptSubmit",
+    "windows": false,
+    "studio": true,
+    "why": "release 879 module hook"
+  },
+  {
+    "command": "C:\\app\\python.exe -I -X utf8 -m emitters.claude_code.run UserPromptSubmit",
+    "windows": false,
+    "studio": true,
+    "why": "release 879 module hook on Windows"
+  },
+  {
+    "command": "\"C:\\Program Files\\Python312\\python.exe\" -I -X utf8 -m runtime.dispatch.hooks Stop",
+    "windows": false,
+    "studio": true,
+    "why": "the dispatcher as a module, a quoted interpreter path with a space"
+  },
+  {
+    "command": "python -m runtime.hooks.meta.on-edit-enforce",
+    "windows": false,
+    "studio": true,
+    "why": "an enforcement hook as a module (#879)"
+  },
+  {
+    "command": "python -m runtime.hooks.meta.on-stop-enforce",
+    "windows": false,
+    "studio": true,
+    "why": "an enforcement hook as a module (#879)"
+  },
+  {
+    "command": "python -mruntime.dispatch.hooks Stop",
+    "windows": false,
+    "studio": true,
+    "why": "-m with the module attached"
+  },
+  {
+    "command": "py -3 -m runtime.dispatch.hooks",
+    "windows": false,
+    "studio": true,
+    "why": "the Windows launcher with a version flag"
+  },
+  {
+    "command": "python3.12 -W ignore -m runtime.dispatch.hooks",
+    "windows": false,
+    "studio": true,
+    "why": "a versioned interpreter and a flag that takes a value"
+  },
+  {
+    "command": "python --check-hash-based-pycs always -m runtime.dispatch.hooks",
+    "windows": false,
+    "studio": true,
+    "why": "a long flag that takes a value"
+  },
+  {
+    "command": "python /x/emitters/claude_code/run.py Stop",
+    "windows": false,
+    "studio": true,
+    "why": "the emitter script by path"
+  },
+  {
+    "command": "python3 /x/emitters/claude_code/run.py Stop",
+    "windows": false,
+    "studio": true,
+    "why": "the emitter script by path"
+  },
+  {
+    "command": "python runtime/dispatch/hooks.py UserPromptSubmit",
+    "windows": false,
+    "studio": true,
+    "why": "the dispatcher script by a relative path"
+  },
+  {
+    "command": "python ./hooks/dispatch/hooks.py UserPromptSubmit",
+    "windows": false,
+    "studio": true,
+    "why": "the dispatcher copied under a config root"
+  },
+  {
+    "command": "python C:\\x\\emitters\\claude_code\\run.py Stop",
+    "windows": false,
+    "studio": true,
+    "why": "the emitter script by a backslash path"
+  },
+  {
+    "command": "python C:\\x\\hooks\\dispatch\\hooks.py",
+    "windows": false,
+    "studio": true,
+    "why": "the dispatcher script by a backslash path"
+  },
+  {
+    "command": "python 'C:/x/hooks/dispatch/hooks.py'",
+    "windows": false,
+    "studio": true,
+    "why": "a single-quoted path"
+  },
+  {
+    "command": "\"C:\\Users\\x\\AppData\\Local\\python.exe\" \"C:/Users/x/.claude/hooks/run.py\" Stop",
+    "windows": false,
+    "studio": true,
+    "why": "the files-mode shape the old template wrote"
+  },
+  {
+    "command": "python \"C:\\Users\\x\\.claude\\hooks\\runtime\\hooks\\meta\\on-edit-enforce.py\"",
+    "windows": false,
+    "studio": true,
+    "why": "the files-mode enforcement hook"
+  },
+  {
+    "command": "python /x/runtime/hooks/meta/on-stop-enforce.py",
+    "windows": false,
+    "studio": true,
+    "why": "the enforcement script in a checkout"
+  },
+  {
+    "command": "python C:\\X\\Emitters\\Claude_Code\\Run.py Stop",
+    "windows": false,
+    "studio": true,
+    "why": "a case variant of a backslash path (a Windows path, on any host)"
+  },
+  {
+    "command": "python c:/x/Hooks/Dispatch/Hooks.py",
+    "windows": false,
+    "studio": true,
+    "why": "a case variant of a drive-letter path (a Windows path, on any host)"
+  },
+  {
+    "command": "python -m Emitters.Claude_Code.Run",
+    "windows": true,
+    "studio": true,
+    "why": "a case variant of the module on a Windows host"
+  },
+  {
+    "command": "python /X/Emitters/claude_code/run.py",
+    "windows": true,
+    "studio": true,
+    "why": "a case variant of a slash path on a Windows host"
+  },
+  {
+    "command": "PYTHON.EXE -m runtime.dispatch.hooks",
+    "windows": false,
+    "studio": true,
+    "why": "an interpreter's name in capitals"
+  },
+  {
+    "command": "python -c \"import os,pathlib,runpy,sys; root=pathlib.Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or os.getcwd()).resolve(); emitter=next((p/'emitters'/'claude_code'/'run.py' for p in (root,*root.parents) if (p/'emitters'/'claude_code'/'run.py').is_file()),None); sys.argv=[str(emitter),'Stop']; (runpy.run_path(str(emitter),run_name='__main__') if emitter else None); sys.exit(0)\"",
+    "windows": false,
+    "studio": true,
+    "why": "the legacy one-liner for the emitter"
+  },
+  {
+    "command": "python -c \"import os,pathlib,runpy,sys; root=pathlib.Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or os.getcwd()).resolve(); dispatcher=next((p/'runtime'/'dispatch'/'hooks.py' for p in (root,*root.parents) if (p/'runtime'/'dispatch'/'hooks.py').is_file()),None); sys.argv=[str(dispatcher),'Stop']; (runpy.run_path(str(dispatcher),run_name='__main__') if dispatcher else None); sys.exit(0)\"",
+    "windows": false,
+    "studio": true,
+    "why": "the legacy one-liner for the dispatcher"
+  },
+  {
+    "command": "python -c \"import os,pathlib,runpy,sys; root=pathlib.Path(os.environ.get('CLAUDE_PLUGIN_ROOT') or os.getcwd()).resolve(); script=next((p/'runtime'/'hooks'/'meta'/'on-edit-enforce.py' for p in (root,*root.parents) if (p/'runtime'/'hooks'/'meta'/'on-edit-enforce.py').is_file()),None); sys.argv=[str(script)]; (runpy.run_path(str(script),run_name='__main__') if script else None); sys.exit(0)\"",
+    "windows": false,
+    "studio": true,
+    "why": "the legacy one-liner for an enforcement hook"
+  },
+  {
+    "command": "python -c \"import runpy; runpy.run_path(str(root/'emitters'/'claude_code'/'run.py'))\"",
+    "windows": false,
+    "studio": true,
+    "why": "the shortest runpy form"
+  }
+]
