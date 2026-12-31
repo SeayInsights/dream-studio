@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "9c5ceb4d354aaf64",
+  "output": [
+    {
+      "value": 3,
+      "settings": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"dream_studio_managed\": true,\n        \"hooks\": [\n          {\n            \"command\": \"~/bin/mine.sh\"\n          }\n        ]\n      },\n      {\n        \"dream_studio_managed\": true,\n        \"hooks\": [\n          {\n            \"command\": \"~/bin/mine.sh\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+  ]
+}

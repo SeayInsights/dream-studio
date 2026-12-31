@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "e7448c8aba6913af",
+  "output": [
+    {
+      "value": 0,
+      "settings": "{\"hooks\": {\"Stop\": [{\"hooks\": []}, {}, {\"matcher\": \"*\", \"hooks\": []}]}}"
+    }
+  ]
+}

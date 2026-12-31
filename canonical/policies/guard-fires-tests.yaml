@@ -270,6 +270,7 @@ guards:
   - guard: pin:tests/unit/test_python_inventory.py
     fires:
       - tests/unit/test_fires_pin_b2_docs_pins.py::test_a_committed_inventory_that_differs_from_a_fresh_run_fails_the_python_inventory_pin
+      - tests/unit/test_fires_pin_b2_docs_pins.py::test_a_registered_event_type_whose_emit_became_a_mention_fails_the_python_inventory_pin
 
   # ---- workflow run: steps ---------------------------------------------------------------------
   - guard: pin:tests/unit/test_docs_name_only_existing_paths.py

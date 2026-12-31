@@ -37,7 +37,8 @@ CANONICAL_AUTHORITY_TABLES = {
     "canonical_events",
     "business_canonical_events",
     # decision_log / decision_event_link dropped migration 136 (WO-DBA-EVAL-DECISION
-    # T4): decisions are decision.recorded events in business_canonical_events.
+    # T4): decisions were events in business_canonical_events; the decision.recorded type
+    # was retired in DEF-61 (no producer, no reader), so there is no decision lineage now.
     "execution_nodes",
     "execution_dependencies",
     "execution_outputs",

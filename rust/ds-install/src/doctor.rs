@@ -21,17 +21,7 @@ use serde_json::{json, Map, Value};
 use crate::backup::Declined;
 use crate::pyfmt::dumps_ordered;
 use crate::runtime::{installed_version, read_text};
-
-/// What marks a hook command as the retired Dream Studio dispatcher or hook emitter.
-const DISPATCHER_MARKERS: [&str; 7] = [
-    "hooks\\dispatch\\hooks.py",
-    "hooks/dispatch/hooks.py",
-    "runtime/dispatch/hooks",
-    "-m runtime.dispatch.hooks",
-    "'dispatch'/'hooks.py'",
-    "-m emitters.claude_code.run",
-    "emitters/claude_code/run.py",
-];
+use crate::studio_hook::{is_studio_hook_command, read_head};
 
 /// `json.loads(text)` for the documents Python and `serde_json` read alike. `Ok(None)` is a text
 /// Python also rejects; `Err` is one `serde_json` rejects and Python may read.
@@ -73,18 +63,14 @@ fn longest_digit_run(text: &str) -> usize {
     best
 }
 
-/// `m in command` for a JSON value, as Python evaluates it; `None` where it raises.
-fn mentions_marker(command: &Value) -> Option<bool> {
-    match command {
-        Value::String(s) => Some(DISPATCHER_MARKERS.iter().any(|m| s.contains(m))),
-        Value::Array(items) => Some(
-            DISPATCHER_MARKERS
-                .iter()
-                .any(|m| items.iter().any(|i| i.as_str() == Some(m))),
-        ),
-        Value::Object(map) => Some(DISPATCHER_MARKERS.iter().any(|m| map.contains_key(*m))),
-        _ => None,
-    }
+/// `is_studio_hook_command(command, claude_dir=claude_dir)` for a JSON value: only text can be a
+/// Studio command.
+fn is_studio_command(command: &Value, claude_dir: &str) -> bool {
+    matches!(
+        command,
+        Value::String(s)
+            if is_studio_hook_command(s, cfg!(windows), Some(claude_dir), &read_head)
+    )
 }
 
 /// `_check_dispatcher_hooks(claude_dir)`: is the retired dispatcher still a `UserPromptSubmit`
@@ -106,11 +92,12 @@ pub fn dispatcher_hooks_present(claude_dir: &Path) -> Result<bool, Declined> {
     let Some(data) = loads(&text)? else {
         return Ok(false);
     };
-    Ok(walk_for_dispatcher(&data).unwrap_or(false))
+    let dir = claude_dir.to_string_lossy();
+    Ok(walk_for_dispatcher(&data, &dir).unwrap_or(false))
 }
 
 /// The walk of `_check_dispatcher_hooks`; `None` is the exception Python catches.
-fn walk_for_dispatcher(data: &Value) -> Option<bool> {
+fn walk_for_dispatcher(data: &Value, claude_dir: &str) -> Option<bool> {
     let hooks_section = match data.as_object()?.get("hooks") {
         None => return Some(false),
         Some(h) => h.as_object()?,
@@ -131,12 +118,10 @@ fn walk_for_dispatcher(data: &Value) -> Option<bool> {
             Some(_) => return None,
         };
         for h in hooks {
-            let command = h.as_object()?.get("command");
-            let found = match command {
-                None => false,
-                Some(c) => mentions_marker(c)?,
-            };
-            if found {
+            if h.as_object()?
+                .get("command")
+                .is_some_and(|c| is_studio_command(c, claude_dir))
+            {
                 return Some(true);
             }
         }
@@ -165,9 +150,11 @@ fn numbers_are_integers(value: &Value) -> bool {
     }
 }
 
-/// `retire_studio_hooks(claude_dir)`: remove Dream Studio's hook groups from
-/// `<claude_dir>/settings.json` and return how many. The file is rewritten, as
-/// `json.dumps(data, indent=2) + "\n"` through `write_text`, only when something was removed.
+/// `retire_studio_hooks(claude_dir)`: remove Dream Studio's hooks from
+/// `<claude_dir>/settings.json` and return how many groups changed. A group is retired when it is
+/// flagged `dream_studio_managed` or every hook in it is Studio's; a group that mixes Studio's
+/// hooks with others keeps the others. The file is rewritten, as
+/// `json.dumps(data, indent=2) + "\n"` through `write_text`, only when something changed.
 ///
 /// Python raises on every shape it does not expect (and has written nothing by then); so does the
 /// port, as a decline.
@@ -188,7 +175,8 @@ pub fn retire_studio_hooks(claude_dir: &Path) -> Result<usize, Declined> {
     let Some(Value::Object(hooks_section)) = top.get_mut("hooks") else {
         return Ok(0);
     };
-    let mut removed = 0usize;
+    let dir = claude_dir.to_string_lossy().into_owned();
+    let mut changed = 0usize;
     for (_event, groups) in hooks_section.iter_mut() {
         let items: Vec<Value> = match groups {
             Value::Array(items) => items.clone(),
@@ -197,49 +185,51 @@ pub fn retire_studio_hooks(claude_dir: &Path) -> Result<usize, Declined> {
             _ => return Err(Declined("an event that is not a list of groups".into())),
         };
         let mut kept = vec![];
-        for group in items {
+        for mut group in items {
             let Value::Object(g) = &group else {
                 return Err(Declined("a hook group that is not an object".into()));
             };
-            let mut commands: Vec<String> = vec![];
-            match g.get("hooks") {
-                None => {}
-                Some(Value::Array(hooks)) => {
-                    for h in hooks {
-                        let Value::Object(h) = h else {
-                            return Err(Declined("a hook that is not an object".into()));
-                        };
-                        match h.get("command") {
-                            None => commands.push(String::new()),
-                            Some(Value::String(s)) => commands.push(s.clone()),
-                            // `str(None)`, `str(True)` and `str(3)` hold no marker.
-                            Some(Value::Null | Value::Bool(_) | Value::Number(_)) => {
-                                commands.push(String::new())
-                            }
-                            Some(_) => {
-                                return Err(Declined("a command Python prints with repr".into()))
-                            }
-                        }
-                    }
-                }
-                Some(Value::Object(m)) if m.is_empty() => {}
-                Some(Value::String(s)) if s.is_empty() => {}
+            let hooks: Vec<&Value> = match g.get("hooks") {
+                None => vec![],
+                Some(Value::Array(hooks)) => hooks.iter().collect(),
+                Some(Value::Object(m)) if m.is_empty() => vec![],
+                Some(Value::String(s)) if s.is_empty() => vec![],
                 Some(_) => return Err(Declined("a group whose hooks are not a list".into())),
+            };
+            let mut studio: Vec<bool> = vec![];
+            for h in &hooks {
+                let Value::Object(h) = h else {
+                    return Err(Declined("a hook that is not an object".into()));
+                };
+                studio.push(h.get("command").is_some_and(|c| is_studio_command(c, &dir)));
             }
+            // The flag names a group Studio made, but it no longer proves what is in it (the
+            // installer that wrote it is gone, and a user may have added a hook): it retires a
+            // group that holds no hook, and the shape decides for every hook that is there.
             let managed = g.get("dream_studio_managed").is_some_and(truthy);
-            let ours = managed
-                || commands
-                    .iter()
-                    .any(|c| DISPATCHER_MARKERS.iter().any(|m| c.contains(m)));
-            if ours {
-                removed += 1;
-            } else {
-                kept.push(group);
+            if (managed && hooks.is_empty())
+                || (!studio.is_empty() && studio.iter().all(|ours| *ours))
+            {
+                changed += 1;
+                continue;
             }
+            if studio.iter().any(|ours| *ours) {
+                let others: Vec<Value> = hooks
+                    .iter()
+                    .zip(&studio)
+                    .filter(|(_, ours)| !**ours)
+                    .map(|(h, _)| (*h).clone())
+                    .collect();
+                if let Value::Object(g) = &mut group {
+                    g.insert("hooks".into(), Value::Array(others));
+                }
+                changed += 1;
+            }
+            kept.push(group);
         }
         *groups = Value::Array(kept);
     }
-    if removed == 0 {
+    if changed == 0 {
         return Ok(0);
     }
     if !numbers_are_integers(&data) {
@@ -253,7 +243,7 @@ pub fn retire_studio_hooks(claude_dir: &Path) -> Result<usize, Declined> {
         out = out.replace('\n', "\r\n");
     }
     fs::write(&path, out).map_err(|e| Declined(format!("{}: {e}", path.display())))?;
-    Ok(removed)
+    Ok(changed)
 }
 
 /// `Path.suffix == ".json"`: the suffix runs from the last dot unless that is the first or the

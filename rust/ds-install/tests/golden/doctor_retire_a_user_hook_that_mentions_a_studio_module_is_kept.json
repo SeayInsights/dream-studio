@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "73586df1dbe3b9ab",
+  "output": [
+    {
+      "value": 0,
+      "settings": "{\"hooks\": {\"UserPromptSubmit\": [\n  {\"hooks\": [{\"command\": \"echo 'see -m emitters.claude_code.run docs'\"}]},\n  {\"hooks\": [{\"command\": \"python -m emitters.claude_code.runner\"}]},\n  {\"hooks\": [{\"command\": \"python -m emitters.claude_code.run_all\"}]},\n  {\"hooks\": [{\"command\": \"python -m emitters.claude_code.run.sub\"}]},\n  {\"hooks\": [{\"command\": \"python -m emitters.claude_code.other\"}]},\n  {\"hooks\": [{\"command\": \"python /srv/myemitters/claude_code/run.py\"}]},\n  {\"hooks\": [{\"command\": \"echo -m runtime.dispatch.hooks\"}]}\n]}}"
+    }
+  ]
+}

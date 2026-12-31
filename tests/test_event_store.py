@@ -15,11 +15,10 @@ from pathlib import Path
 
 # The names callers import from studio_db (public + the compat privates).
 _PUBLIC_API = [
-    "insert_lesson",
+    "set_sentinel",
+    "has_sentinel",
     "get_lessons",
-    "insert_session",
     "get_session",
-    "insert_approach",
     "upsert_project",
     "get_project",
     "schema_version",
@@ -74,21 +73,20 @@ def test_connect_runs_migrations():
 
 
 def test_write_read_roundtrip_through_facade():
-    """A lesson written and read back through the facade proves the writer/reader
+    """A sentinel written and read back through the facade proves the writer/reader
     split preserves behavior end to end."""
-    from core.event_store.studio_db import get_lessons, insert_lesson
+    from core.event_store.studio_db import has_sentinel, set_sentinel
 
     db = Path(tempfile.mkdtemp()) / "s.db"
-    lid = str(uuid.uuid4())
-    insert_lesson(lesson_id=lid, source="test", title="roundtrip", lesson="x", db_path=db)
-    rows = get_lessons(db_path=db)
-    assert any(r.get("lesson_id") == lid for r in rows), "written lesson not read back via facade"
+    key = str(uuid.uuid4())
+    assert set_sentinel(key, "roundtrip", db_path=db)
+    assert has_sentinel(key, db_path=db), "written sentinel not read back via facade"
 
 
 def test_facade_is_a_thin_shell():
     import core.event_store.studio_db as s
 
     src = Path(s.__file__).read_text(encoding="utf-8")
-    assert "def insert_lesson" not in src, "implementation leaked into the facade"
+    assert "def set_sentinel" not in src, "implementation leaked into the facade"
     # Pure re-exports + __all__ (no function bodies) — a shell even at ~130 lines.
     assert src.count("\n") < 200, "facade should be a thin re-export shell"

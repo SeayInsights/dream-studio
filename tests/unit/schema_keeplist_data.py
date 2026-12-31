@@ -51,8 +51,8 @@ CLASSIFICATION: dict[str, str] = {
     "connector_ingestion_runs": "DROP",  # Dropped migration 131: dead writer ingest_connector_payload(), test-only callers
     "cor_skill_corrections": "DROP",  # Dropped migration 131: dead writer skill_correct(), only reachable via unregistered __main__
     "dashboard_attention_items": "DROP",  # Dropped migration 139 (WO-AI-SPINE, AD-5): 0 production rows; record_dashboard_attention() writer removed — pure duplication of the execution_events row each caller already wrote
-    "decision_event_link": "DROP",  # Dropped migration 136: emit_decision's decision.recorded canonical event is the sole durable write; join replaced by payload.triggered_event_id
-    "decision_log": "DROP",  # Dropped migration 136: writer emit_decision() repointed to decision.recorded canonical events; readers repointed to business_canonical_events
+    "decision_event_link": "DROP",  # Dropped migration 136: emit_decision's canonical event was the sole durable write (the decision.recorded type was retired in DEF-61); join replaced by payload.triggered_event_id
+    "decision_log": "DROP",  # Dropped migration 136: writer emit_decision() repointed to canonical events (decision.recorded, retired in DEF-61); readers repointed to business_canonical_events
     "decision_records": "DROP",  # Dropped migration 139 (WO-AI-SPINE, AD-5): 0 production rows; emit_decision_record() no longer writes it — pure duplication of the execution_events row it already wrote
     "demo_case_study_packets": "DROP",
     "ds_config": "KEEP",
@@ -128,8 +128,9 @@ CLASSIFICATION: dict[str, str] = {
     "raw_session_token_accumulators": "DROP",  # Created migration 145, DROPPED migration 151 (WO-FILESDB-REVET): denormalized SUM of token.consumed (verified noise); session totals derive from token.consumed via DuckDB
     "raw_sentinels": "KEEP",
     "raw_sessions": "KEEP",  # Read-WRITE session-lifecycle authority, NOT a read-model:
-    #                          end_session() UPDATEs ended_at/duration_s/outcome; record_session()
-    #                          INSERTs. handoff_consumed is a mutable flag with NO canonical-event
+    #                          the session writers (end_session() UPDATEd ended_at/duration_s/outcome,
+    #                          insert_session() INSERTed) were removed in DEF-75, their only callers
+    #                          being tests. handoff_consumed is a mutable flag with NO canonical-event
     #                          source; nothing sets it (mark_handoff_consumed() was removed) and nothing
     #                          reads it (get_latest_unconsumed_handoff() was removed with insert_handoff()
     #                          and the other raw_handoffs helpers, DEF-58); the column is only a column.

@@ -1,0 +1,10 @@
+{
+  "reference": "python",
+  "inputs_digest": "4c030f526ec61b57",
+  "output": [
+    {
+      "value": 10,
+      "settings": "{\n  \"hooks\": {\n    \"Stop\": [\n      {\n        \"hooks\": [\n          {\n            \"command\": \"other-tool\"\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+    }
+  ]
+}

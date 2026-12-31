@@ -14,7 +14,6 @@ from core.event_store.studio_db import (  # noqa: E402
     _migrations_dir,
     _split_statements,
     schema_version,
-    insert_approach,
     upsert_gotcha,
     search_gotchas_db,
     import_buffer,
@@ -366,40 +365,3 @@ class TestFTS5:
         )
         results = search_gotchas_db("drift", db_path=db)
         assert len(results) >= 1
-
-
-# ── Insert with new columns ─────────────────────────────────────────────────
-
-
-class TestNewColumns:
-    def test_insert_approach_with_project_id(self, tmp_path):
-        db = tmp_path / "test.db"
-        ok = insert_approach(
-            "core:build",
-            "subagent-per-task",
-            "success",
-            project_id="proj-1",
-            session_id="sess-1",
-            db_path=db,
-        )
-        assert ok is True
-        conn = _connect(db)
-        row = conn.execute(
-            "SELECT project_id, session_id FROM raw_approaches WHERE skill_id='core:build'"
-        ).fetchone()
-        assert row["project_id"] == "proj-1"
-        assert row["session_id"] == "sess-1"
-        conn.close()
-
-    def test_insert_approach_without_new_cols(self, tmp_path):
-        """Existing callers that don't pass project_id/session_id still work."""
-        db = tmp_path / "test.db"
-        ok = insert_approach("core:plan", "think-first", "success", db_path=db)
-        assert ok is True
-        conn = _connect(db)
-        row = conn.execute(
-            "SELECT project_id, session_id FROM raw_approaches WHERE skill_id='core:plan'"
-        ).fetchone()
-        assert row["project_id"] is None
-        assert row["session_id"] is None
-        conn.close()
