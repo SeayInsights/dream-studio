@@ -30,7 +30,7 @@ from core.gates import kernel_dependencies as kd
 from core.gates import kernel_workflow as kd_workflow
 
 REPO = Path(__file__).resolve().parents[2]
-KERNEL = ["ds-checks", "ds-events", "ds-native", "ds-spool", "ds-store"]
+KERNEL = ["ds-authority", "ds-checks", "ds-events", "ds-native", "ds-spool", "ds-store"]
 needs_cargo = pytest.mark.skipif(
     kd.find_cargo() is None,
     reason="cargo is not installed; the Rust workflow and the pre-push gate run this check for real",
@@ -69,6 +69,26 @@ def _observed_from(policy: dict) -> dict:
                 "workspace_closure": set(e["workspace_closure"]),
             },
         }
+    return observed
+
+
+def _closures_from(policy: dict) -> dict:
+    """``_observed_from`` and a closure for each ``shipped`` crate: every local crate the policy
+    scans or names, as cargo would report them if the policy were exactly true."""
+    observed = _observed_from(policy)
+    local = {c for c, e in policy["crates"].items() if e["role"] != "tool"}
+    local |= set(policy.get("unscanned") or {})
+    for root in policy.get("shipped") or []:
+        reach = local - {root}
+        closure = {
+            "third_party": set(),
+            "versions": {},
+            "sources": {},
+            "direct_third_party": set(),
+            "direct_workspace": set(),
+            "workspace_closure": set(reach),
+        }
+        observed[root] = {**closure, "every_target": copy.deepcopy(closure)}
     return observed
 
 
@@ -292,13 +312,14 @@ def test_syn_is_a_build_time_tool_and_not_a_kernel_dependency(policy):
         entry = policy["crates"][crate]
         assert "syn" not in entry["direct"], crate
         assert "ds-kernel-scan" not in entry["workspace"] + entry["workspace_closure"], crate
-    # What the document says about its three direct dependencies: serde_json is shared with four
+    # What the document says about its three direct dependencies: serde_json is shared with five
     # kernel crates, which already depended on it; syn and proc-macro2 are no crate's direct one.
     shared = {
         crate: sorted(set(policy["crates"][crate]["direct"]) & set(tool["direct"]))
         for crate in KERNEL
     }
     assert {c: s for c, s in shared.items() if s} == {
+        "ds-authority": ["serde_json"],
         "ds-checks": ["serde_json"],
         "ds-events": ["serde_json"],
         "ds-native": ["serde_json"],
@@ -1156,7 +1177,7 @@ def test_an_empty_reason_and_unclear_messages(policy, monkeypatch):
 
 # --- the workflow check pins text and reads no shell ----------------------------------------------
 
-BUILD = "cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-spool -p ds-checks -p ds-native"
+BUILD = "cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-authority -p ds-spool -p ds-checks -p ds-native"
 FETCH = "cargo fetch --locked"
 POLICY_RUN = "python -m core.gates.kernel_dependencies"
 STEP_HEAD = "      - name: Build the kernel crates frozen and offline\n"
@@ -1710,7 +1731,7 @@ def test_the_document_states_only_what_the_check_enforces(policy):
     names = {c: {a.split("@")[0] for a in e["allow"]} for c, e in kernel.items()}
     pins = {a for e in kernel.values() for a in e["allow"]}
     union = set().union(*names.values())
-    in_order = ["ds-store", "ds-events", "ds-spool", "ds-checks", "ds-native"]
+    in_order = ["ds-store", "ds-events", "ds-authority", "ds-spool", "ds-checks", "ds-native"]
     assert sorted(in_order) == KERNEL
     per_crate = ", ".join(f"`{c}` {len(names[c])}" for c in in_order)
     assert (
@@ -1746,8 +1767,8 @@ def test_the_document_states_only_what_the_check_enforces(policy):
     # Exactly what is true of the checker's dependencies, and nothing the closures contradict.
     assert "none of its crates is a direct dependency" not in flat
     assert (
-        "`serde_json` is also a direct dependency of `ds-events`, `ds-spool`, `ds-checks` and "
-        "`ds-native`"
+        "`serde_json` is also a direct dependency of `ds-events`, `ds-authority`, `ds-spool`, "
+        "`ds-checks` and `ds-native`"
     ) in enforced
     assert (
         "below proc-macro crates" in enforced
@@ -1923,7 +1944,7 @@ def _fake_cargo(monkeypatch, policy: dict, repo: Path) -> None:
     monkeypatch.setattr(kd, "find_cargo", lambda: "cargo")
     monkeypatch.setattr(kd, "workspace_members", lambda *a, **k: members)
     monkeypatch.setattr(kd, "local_packages", lambda *a, **k: list(members.items()))
-    monkeypatch.setattr(kd, "observe", lambda *a, **k: _observed_from(policy))
+    monkeypatch.setattr(kd, "observe", lambda *a, **k: _closures_from(policy))
 
 
 def test_check_reads_the_kernel_source(policy, scanner, tmp_path, monkeypatch):
@@ -4360,7 +4381,7 @@ def _forms() -> list[tuple]:
                 "rust/ds-a/Cargo.toml": _pkg("ds-a").replace("[package]", "[project]"),
                 "rust/ds-a/src/lib.rs": "",
             },
-            "builds the crate None, not 'ds-a'",
+            "rust/ds-a/Cargo.toml has no [package] table naming a crate",
             None,
         ),
     ]
@@ -4510,3 +4531,372 @@ def test_cargo_metadata_names_a_path_crate_that_is_not_a_member_and_is_not_in_it
         "the crate 'ds-evil' is built from the directory "
     ), problems
     assert "outside" in problems[0] and "not rust/ds-evil" in problems[0], problems
+
+
+# --- every local crate compiled into a kernel crate or the shipped binary is scanned or named ----------
+#
+# DEF-76: ``ds-authority`` is a path dependency of ``ds-checks`` and ``ds-spool`` and had no entry in
+# the policy, so a function appended to it was compiled into both and read by nothing.
+
+_PLANTED = "ds-planted"
+_PLANTED_EVIL = (
+    'pub fn evil() { let _ = std::net::TcpStream::connect("1.2.3.4:80"); std::process::exit(3); }\n'
+)
+_GLUE_REASON = (
+    "A crate planted by a test, glue: it uses std::net and std::process, and a reason says so."
+)
+
+
+def _plant_local_crate(repo: Path, link_from: str = "ds-checks") -> None:
+    """A new workspace crate ``ds-planted`` that ``link_from`` depends on by path, with the
+    policy told of the link (the workspace lists) and nothing else about the crate."""
+    crate = repo / "rust" / _PLANTED
+    (crate / "src").mkdir(parents=True)
+    (crate / "src" / "lib.rs").write_text(_PLANTED_EVIL, encoding="utf-8")
+    (crate / "Cargo.toml").write_text(
+        f'[package]\nname = "{_PLANTED}"\nversion = "0.1.0"\nedition = "2021"\n', encoding="utf-8"
+    )
+    root = repo / "rust" / "Cargo.toml"
+    _edit(root, 'members = ["ds-golden",', f'members = ["{_PLANTED}", "ds-golden",')
+    manifest = repo / "rust" / link_from / "Cargo.toml"
+    _edit(
+        manifest,
+        "[dependencies]\n",
+        f'[dependencies]\n{_PLANTED} = {{ path = "../{_PLANTED}" }}\n',
+    )
+    policy_file = repo / kd.POLICY
+    _edit(policy_file, "workspace_members: [", f"workspace_members: [{_PLANTED}, ")
+    _edit(
+        policy_file,
+        "    workspace: [ds-authority, ds-native]\n"
+        "    workspace_closure: [ds-authority, ds-events, ds-native, ds-store]\n",
+        f"    workspace: [ds-authority, ds-native, {_PLANTED}]\n"
+        f"    workspace_closure: [ds-authority, ds-events, ds-native, ds-store, {_PLANTED}]\n",
+    )
+
+
+def _name_planted(repo: Path, reason: str) -> None:
+    _edit(repo / kd.POLICY, "unscanned:\n", f'unscanned:\n  {_PLANTED}:\n    "{reason}"\n')
+
+
+@needs_cargo
+def test_a_local_crate_in_a_kernel_closure_that_is_neither_scanned_nor_named_is_refused(
+    tmp_path, monkeypatch, scanner
+):
+    """The gate, run on a copy of the repository in which ``ds-checks`` links a new crate
+    ``ds-planted`` whose library opens a socket and exits the process: real cargo, real scanner.
+    Unnamed it is refused by name, with the kernel crate and the shipped binary that compile it;
+    named under ``unscanned`` with a reason the whole check passes."""
+    monkeypatch.setenv("CARGO_NET_OFFLINE", "true")
+    repo = _copy_workspace(tmp_path)
+    assert kd.check(repo, locked=False, scanner=scanner) == []
+    _plant_local_crate(repo)
+    assert kd.check(repo, locked=False, scanner=scanner) == [
+        f"{_PLANTED}: is compiled into ds-checks, ds-cli and is neither scanned (a `crates` entry "
+        f"of {kd.POLICY_NAME}) nor named in `unscanned` with a reason: a local crate a kernel "
+        f"crate or the shipped binary links is its code"
+    ]
+    _name_planted(repo, _GLUE_REASON)
+    assert kd.check(repo, locked=False, scanner=scanner) == []
+
+
+@needs_cargo
+def test_an_unscanned_row_that_is_too_short_or_stale_fails_through_the_real_gate(
+    tmp_path, monkeypatch, scanner
+):
+    monkeypatch.setenv("CARGO_NET_OFFLINE", "true")
+    repo = _copy_workspace(tmp_path)
+    _plant_local_crate(repo)
+    _name_planted(repo, "glue")
+    assert kd.check(repo, locked=False, scanner=scanner) == [
+        f"{_PLANTED}: its `unscanned` reason is 4 characters, under {kd.MIN_REASON}; say why it "
+        f"may use what it uses"
+    ]
+    # The reason mended, the link gone: the crate is still a member and no closure holds it.
+    _edit(repo / kd.POLICY, '    "glue"\n', f'    "{_GLUE_REASON}"\n')
+    _edit(
+        repo / "rust" / "ds-checks" / "Cargo.toml",
+        f'{_PLANTED} = {{ path = "../{_PLANTED}" }}\n',
+        "",
+    )
+    _edit(
+        repo / kd.POLICY,
+        f"    workspace: [ds-authority, ds-native, {_PLANTED}]\n"
+        f"    workspace_closure: [ds-authority, ds-events, ds-native, ds-store, {_PLANTED}]\n",
+        "    workspace: [ds-authority, ds-native]\n"
+        "    workspace_closure: [ds-authority, ds-events, ds-native, ds-store]\n",
+    )
+    assert kd.check(repo, locked=False, scanner=scanner) == [
+        f"{_PLANTED}: `unscanned` in {kd.POLICY_NAME} names it, but no kernel crate or shipped "
+        f"binary compiles it any more; remove it"
+    ]
+    # The crate deleted too: the row names a crate rust/ does not have.
+    shutil.rmtree(repo / "rust" / _PLANTED)
+    _edit(repo / "rust" / "Cargo.toml", f'"{_PLANTED}", ', "")
+    _edit(repo / kd.POLICY, f"workspace_members: [{_PLANTED}, ", "workspace_members: [")
+    assert kd.check(repo, locked=False, scanner=scanner) == [
+        f"{_PLANTED}: `unscanned` in {kd.POLICY_NAME} names it, but rust/ has no such crate; "
+        f"remove it"
+    ]
+
+
+def _unscanned_problems(policy: dict, mutate=None, observed: dict | None = None) -> list[str]:
+    """``closure_problems`` of the policy as the closures of the real policy see it."""
+    bad = copy.deepcopy(policy)
+    if mutate:
+        mutate(bad)
+    members = {name: REPO / "rust" / name for name in policy["workspace_members"]}
+    return kd.closure_problems(bad, observed or _closures_from(policy), members)
+
+
+def test_the_real_policy_names_every_local_crate_the_kernel_and_the_binary_compile(policy):
+    assert _unscanned_problems(policy) == []
+    assert policy["shipped"] == ["ds-cli"]
+    glue = sorted(policy["unscanned"])
+    assert glue == [
+        "ds-cli",
+        "ds-cmds",
+        "ds-doors",
+        "ds-install",
+        "ds-projections",
+        "ds-queries",
+    ]
+    # ds-authority is compiled into two kernel crates, so it is scanned and not named as glue; the
+    # crates nothing links (ds-analytics) and the test helper (ds-golden) are in no closure and
+    # are in neither table: a row for either would be stale.
+    assert "ds-authority" in policy["crates"] and "ds-authority" not in policy["unscanned"]
+    local = set(policy["crates"]) | set(policy["unscanned"])
+    assert set(policy["workspace_members"]) - local == {"ds-analytics", "ds-golden"}
+    for crate, reason in policy["unscanned"].items():
+        assert len(reason.strip()) >= kd.MIN_REASON, crate
+    assert policy["crates"]["ds-authority"]["capabilities"] == {
+        "src/artifacts.rs": ["fs"],
+        "src/close_advisories.rs": ["fs"],
+    }
+
+
+def test_removing_ds_authority_from_the_policy_is_the_defect_and_is_refused(policy):
+    """The state before DEF-76: ``ds-checks`` and ``ds-spool`` link ``ds-authority`` and the policy
+    does not know it."""
+
+    def drop(bad):
+        del bad["crates"]["ds-authority"]
+
+    (problem,) = _unscanned_problems(policy, drop)
+    assert problem.startswith("ds-authority: is compiled into ds-checks, ds-cli, ds-spool and is")
+    assert "neither scanned" in problem and "`unscanned`" in problem
+
+
+def test_every_row_of_the_unscanned_table_is_held_to_what_the_closures_hold(policy):
+    def row(crate, reason):
+        def mutate(bad):
+            bad["unscanned"][crate] = reason
+
+        return mutate
+
+    # A glue crate with no row is refused, whichever glue crate it is.
+    for crate in policy["unscanned"]:
+
+        def drop(bad, crate=crate):
+            del bad["unscanned"][crate]
+
+        (problem,) = _unscanned_problems(policy, drop)
+        assert problem.startswith(f"{crate}: is compiled into ds-cli") and "neither" in problem
+    long = "x" * kd.MIN_REASON
+    # A row for a crate nothing links, one rust/ does not have, one that is also scanned.
+    (stale,) = _unscanned_problems(policy, row("ds-analytics", long))
+    assert stale.startswith("ds-analytics:") and "compiles it any more; remove it" in stale
+    (ghost,) = _unscanned_problems(policy, row("ds-ghost", long))
+    assert ghost.startswith("ds-ghost:") and "rust/ has no such crate" in ghost
+    (both,) = _unscanned_problems(policy, row("ds-store", long))
+    assert both.startswith("ds-store: is in `unscanned` and in `crates`")
+    # The reason must be text that says something.
+    for empty in ("", "   ", None, 5, ["why"], "glue", "x" * (kd.MIN_REASON - 1)):
+        problems = _unscanned_problems(policy, row("ds-cli", empty))
+        assert len(problems) == 1 and problems[0].startswith("ds-cli: its `unscanned` reason"), (
+            empty,
+            problems,
+        )
+    assert _unscanned_problems(policy, row("ds-cli", long)) == []
+    # A shape that is not a table, or a list that is not names.
+    for key, value in (("unscanned", ["ds-cli"]), ("shipped", "ds-cli"), ("shipped", [5])):
+        problems = _unscanned_problems(policy, lambda bad, k=key, v=value: bad.update({k: v}))
+        assert any(f"`{key}` in {kd.POLICY_NAME} is not" in p for p in problems), (key, problems)
+    (absent,) = _unscanned_problems(
+        policy, lambda bad: bad.update(shipped=["ds-cli", "ds-nowhere"])
+    )[:1]
+    assert "names 'ds-nowhere', which rust/ does not have" in absent
+
+
+def test_a_local_crate_only_another_platform_reaches_is_refused_like_the_rest(policy):
+    """A dependency declared for ``cfg(target_os = "freebsd")`` is in the every-target closure and
+    in no shipped one."""
+    observed = _closures_from(policy)
+    observed["ds-store"]["every_target"]["workspace_closure"].add("ds-freebsd-only")
+    members = {n: REPO / "rust" / n for n in policy["workspace_members"] + ["ds-freebsd-only"]}
+    (problem,) = kd.closure_problems(policy, observed, members)
+    assert problem.startswith("ds-freebsd-only: is compiled into ds-store and is neither scanned")
+
+
+def test_the_shipped_crates_are_the_ones_the_workflow_builds_for_release(policy, workflow_text):
+    assert kd.shipped_problems(policy["shipped"], workflow_text) == []
+    want = "cargo build --release -p ds-cli"
+    assert want in workflow_text
+    other = workflow_text.replace(want, want + " -p ds-doors")
+    (extra,) = kd.shipped_problems(policy["shipped"], other)
+    assert "builds `ds-doors` with `cargo build --release`" in extra
+    (gone,) = kd.shipped_problems(policy["shipped"], workflow_text.replace(want, "cargo build"))
+    assert "names 'ds-cli', which" in gone and "does not build" in gone
+    # A commented line is not a build.
+    commented = workflow_text.replace(want, "# " + want)
+    assert kd.shipped_problems(policy["shipped"], commented) == [gone]
+    assert kd.shipped_problems(None, workflow_text) == [
+        f"{kd.WORKFLOW_NAME} builds `ds-cli` with `cargo build --release`, which `shipped` in "
+        f"{kd.POLICY_NAME} does not name: what is compiled into the binary is held to the policy"
+    ]
+
+
+def test_check_reads_the_local_crates_of_the_closures(policy, scanner, tmp_path, monkeypatch):
+    """``check`` calls the closure rule and the workflow rule for ``shipped``: a part dropped from
+    it fails here."""
+    repo = _mini_repo(tmp_path)
+    _fake_cargo(monkeypatch, policy, repo)
+    assert kd.check(repo, scanner=scanner) == []
+    text = (repo / kd.POLICY).read_text(encoding="utf-8")
+    start = text.index("  ds-doors:\n    ")
+    end = text.index("  ds-install:\n", start)
+    (repo / kd.POLICY).write_text(text[:start] + text[end:], encoding="utf-8")
+    (problem,) = kd.check(repo, scanner=scanner)
+    assert problem.startswith("ds-doors: is compiled into ds-cli and is neither scanned")
+    (repo / kd.POLICY).write_text(
+        text.replace("shipped: [ds-cli]", "shipped: []"), encoding="utf-8"
+    )
+    problems = kd.check(repo, scanner=scanner)
+    assert any("builds `ds-cli` with `cargo build --release`" in p for p in problems), problems
+
+
+@needs_cargo
+def test_a_function_appended_to_ds_authority_is_refused_and_really_compiled(
+    policy, scanner, tmp_path
+):
+    """The repro of the verifier of DEF-71: ``ds-authority`` is linked by ``ds-checks`` and the
+    policy did not scan it. A real cargo compiles the appended function into the kernel crate
+    (its MIR is emitted), and the source scan, which now reads ``ds-authority``, refuses it."""
+    rust = _copy_crate(tmp_path, "ds-authority")
+    _put(rust, "ds-authority", {"src/lib.rs": "\n" + _PLANTED_EVIL}, append=True)
+    got = _gate(policy, scanner, rust, "ds-authority")
+    assert any("src/lib.rs uses net" in p for p in got), got
+    assert any("src/lib.rs uses process" in p for p in got), got
+    clean = _copy_crate(tmp_path / "clean", "ds-authority")
+    assert _gate(policy, scanner, clean, "ds-authority") == []
+    # Ground truth: the function is in the object cargo builds for the kernel crate that links it.
+    work = tmp_path / "oracle"
+    shutil.copytree(REPO / "rust", work / "rust", ignore=shutil.ignore_patterns("target", ".git"))
+    _put(work / "rust", "ds-authority", {"src/lib.rs": "\n" + _PLANTED_EVIL}, append=True)
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("GIT_", "RUSTFLAGS"))}
+    env.update(CARGO_TARGET_DIR=str(work / "target"), CARGO_NET_OFFLINE="true")
+    built = subprocess.run(
+        [
+            kd.find_cargo(),
+            "rustc",
+            "--manifest-path",
+            str(work / "rust" / "ds-checks" / "Cargo.toml"),
+        ]
+        + ["-p", "ds-authority", "--lib", "--", "--emit=mir"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        check=False,
+    )
+    assert built.returncode == 0, built.stderr[-600:]
+    mir = [p for p in (work / "target").rglob("*.mir") if p.name.startswith("ds_authority")]
+    assert mir and any("fn evil" in p.read_text(encoding="utf-8", errors="replace") for p in mir)
+
+
+# --- the wording of the path rule, the [project] member and the root manifest link ----------------
+
+
+def test_the_path_rule_is_worded_as_the_gate_enforces_it(tmp_path):
+    """A member's path is ``../<crate>``; rust/Cargo.toml, which is in rust/, spells ``<crate>``."""
+    member = {
+        "rust/Cargo.toml": _ws(["ds-a", "ds-b"]),
+        **_tree("rust/ds-a", _crate("ds-a", '[dependencies]\nds-b = { path = "ds-b" }\n')),
+        **_tree("rust/ds-b", _crate("ds-b")),
+    }
+    root = {
+        "rust/Cargo.toml": _ws(
+            ["ds-a", "ds-b"], '[workspace.dependencies]\nds-b = { path = "../ds-b" }\n'
+        ),
+        **_tree("rust/ds-a", _crate("ds-a")),
+        **_tree("rust/ds-b", _crate("ds-b")),
+    }
+    for name, files, wrong in (
+        ("member", member, "ds-a"),
+        ("root", root, "[workspace.dependencies]"),
+    ):
+        repo = tmp_path / name
+        for rel, text in files.items():
+            (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+            (repo / rel).write_text(text, encoding="utf-8")
+        problems = kd.workspace_layout_problems(repo, repo / "rust", _PLAIN_POLICY)
+        (said,) = [p for p in problems if wrong in p and "has the path" in p]
+        assert ("`../<crate>`" in said) == (name == "member"), said
+        assert ("`<crate>` with" in said) == (name == "root"), said
+    text = (REPO / kd.POLICY).read_text(encoding="utf-8")
+    assert "`../<crate>` in the manifest of a" in " ".join(text.split())
+    assert "`<crate>` (no `../`) in rust/Cargo.toml" in " ".join(text.split())
+    doc = " ".join(
+        (REPO / "docs/architecture/kernel-language-split.md").read_text(encoding="utf-8").split()
+    )
+    assert "`../<crate>` (`<crate>` in `rust/Cargo.toml`)" in doc
+    assert "`<crate>` in `rust/Cargo.toml`" in " ".join(
+        (kd.__doc__ or "").replace("``", "`").split()
+    )
+
+
+def test_a_member_with_a_project_table_is_not_said_to_build_the_crate_none(tmp_path):
+    repo = tmp_path / "repo"
+    files = {
+        "rust/Cargo.toml": _ws(["ds-a"]),
+        "rust/ds-a/Cargo.toml": _pkg("ds-a").replace("[package]", "[project]"),
+        "rust/ds-a/src/lib.rs": "",
+    }
+    for rel, text in files.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text, encoding="utf-8")
+    (problem,) = kd.workspace_layout_problems(repo, repo / "rust", _PLAIN_POLICY)
+    assert "None" not in problem, problem
+    assert "rust/ds-a/Cargo.toml has no [package] table naming a crate" in problem
+    assert "a [project] table is not one" in problem
+
+
+def test_a_root_manifest_that_is_a_link_is_refused(tmp_path, monkeypatch):
+    """The link check of ``rust/Cargo.toml``: cargo reads what the link points at and a checkout
+    that makes no links writes text there. It is the only message of the tree below."""
+    repo = tmp_path / "repo"
+    for rel, text in {
+        "rust/Cargo.toml": _ws(["ds-a"]),
+        **_tree("rust/ds-a", _crate("ds-a")),
+    }.items():
+        (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+        (repo / rel).write_text(text, encoding="utf-8")
+    assert kd.workspace_layout_problems(repo, repo / "rust", _PLAIN_POLICY) == []
+    manifest = repo / "rust" / "Cargo.toml"
+    real = kd._is_link
+    monkeypatch.setattr(kd, "_is_link", lambda path: path == manifest or real(path))
+    assert kd.workspace_layout_problems(repo, repo / "rust", _PLAIN_POLICY) == [
+        "rust/Cargo.toml is a symbolic link or a junction"
+    ]
+    monkeypatch.undo()
+    # And with a real file link, where the account may make one.
+    target = repo / "elsewhere.toml"
+    manifest.replace(target)
+    try:
+        os.symlink(target, manifest)
+    except (OSError, NotImplementedError):
+        return
+    assert "rust/Cargo.toml is a symbolic link or a junction" in kd.workspace_layout_problems(
+        repo, repo / "rust", _PLAIN_POLICY
+    )

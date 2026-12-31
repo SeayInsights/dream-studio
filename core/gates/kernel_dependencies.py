@@ -62,13 +62,24 @@ directory its manifest is in, whatever the package is called, and the source sca
 ``rust/ds-checks`` was read as the decoy and built as the other. ``workspace_layout_problems``
 refuses, from the manifests and before cargo runs, every form that makes cargo build another
 directory (a glob or a path in ``members``, ``exclude``, ``default-members``, a root ``[package]``,
-a nested workspace, a ``path`` of a dependency, patch or replacement that is not ``../<crate>`` for
-a listed member, a link); ``local_package_problems`` then asks cargo (``cargo metadata``) where each
-path crate lives, which finds a form the manifest reading does not know.
+a nested workspace, a ``path`` of a dependency, patch or replacement that is not ``../<crate>`` (in
+the manifest of a member; ``<crate>`` in ``rust/Cargo.toml``, which is in ``rust/``) for a listed
+member, a link); ``local_package_problems`` then asks cargo (``cargo metadata``) where each path
+crate lives, which finds a form the manifest reading does not know.
+
+A kernel crate is also every local crate it links: a path dependency is compiled into it, and a line
+added to ``ds-authority`` runs inside ``ds-checks`` and ``ds-spool``. So ``closure_problems`` requires
+each workspace crate in the closure of a kernel crate, or of a ``shipped`` crate (one the workflow
+builds with ``cargo build --release -p <crate>``), to be a ``crates`` entry, whose source is scanned,
+or a row of ``unscanned``, with the reason it may use what it uses. A crate that is neither, a row
+for a crate that is scanned, absent, or reached by nothing, and a reason that is not text of
+``MIN_REASON`` characters, fail. The reasons are the operator's classification: the source of an
+unscanned crate is not read.
 
 Direct dependencies carry a reason in the policy, and a kernel crate may depend only on the
 workspace crates the policy names, so a kernel crate cannot start linking glue (``ds-cli``,
-``ds-doors``...) without the policy changing in the same review.
+``ds-doors``...) without the policy changing in the same review; the crate it links is then scanned
+or named (above).
 
 Part of a crate: Cargo has no per-module dependencies, so the egress and sandbox code in
 ``ds-native`` (``contain`` and ``egress``) cannot have its own closure. The policy records the
@@ -542,6 +553,118 @@ def evaluate(
     for crate in sorted(set(observed) - set(policy["crates"])):
         problems.append(f"{crate}: observed but not in the policy")
     return problems + list(source_problems or [])
+
+
+# --- the local crates that are compiled into the kernel or the shipped binary ----------------
+
+# A reason shorter than this says nothing: "glue" is four characters and no reason.
+MIN_REASON = 40
+
+
+def _reached(seen: dict[str, Any]) -> set[str]:
+    """Every workspace crate a closure holds, on a shipped platform or on any platform cargo knows."""
+    return set(seen["workspace_closure"]) | set(seen["every_target"]["workspace_closure"])
+
+
+def closure_problems(
+    policy: dict[str, Any], observed: dict[str, dict[str, Any]], members: dict[str, Path]
+) -> list[str]:
+    """Every local crate compiled into a kernel crate or into the shipped binary is scanned or named.
+
+    A kernel crate is its own code and every path dependency of it: a crate that ``ds-checks``
+    links is compiled into ``ds-checks``, and a line added to it runs in the kernel whether or not
+    the crate is listed. So each local crate in the closure of a kernel crate (``crates``, but
+    for the tools) or of a shipped binary (``shipped``) must be in ``crates`` (its source is
+    scanned) or in ``unscanned`` (named as out of scope, with a reason that says why it may use
+    what it uses). ``observed`` holds a closure for each of those crates; ``members`` is the
+    workspace."""
+    crates = policy["crates"]
+    shipped = policy.get("shipped")
+    unscanned = policy.get("unscanned")
+    problems: list[str] = []
+    if shipped is None:
+        shipped = []
+    if not isinstance(shipped, list) or not all(isinstance(c, str) for c in shipped):
+        problems.append(f"`shipped` in {POLICY_NAME} is not a list of crate names")
+        shipped = []
+    if unscanned is None:
+        unscanned = {}
+    if not isinstance(unscanned, dict):
+        problems.append(f"`unscanned` in {POLICY_NAME} is not a table of crate to reason")
+        unscanned = {}
+    for crate in sorted(set(shipped) - set(members)):
+        problems.append(f"`shipped` in {POLICY_NAME} names '{crate}', which rust/ does not have")
+    roots = sorted(c for c, e in crates.items() if e.get("role") != "tool")
+    reached: dict[str, set[str]] = {}
+    for root in sorted({*roots, *(c for c in shipped if c in members)}):
+        seen = observed.get(root)
+        if seen is None:
+            problems.append(f"{root}: no closure was computed for it")
+            continue
+        for crate in _reached(seen):
+            reached.setdefault(crate, set()).add(root)
+        if root in shipped:
+            reached.setdefault(root, set()).add(root)
+    for crate in sorted(reached):
+        if crate in crates or crate in unscanned:
+            continue
+        by = ", ".join(sorted(reached[crate] - {crate}) or [crate])
+        problems.append(
+            f"{crate}: is compiled into {by} and is neither scanned (a `crates` entry of "
+            f"{POLICY_NAME}) nor named in `unscanned` with a reason: a local crate a kernel crate "
+            f"or the shipped binary links is its code"
+        )
+    for crate, reason in sorted(unscanned.items(), key=lambda item: str(item[0])):
+        if crate in crates:
+            problems.append(
+                f"{crate}: is in `unscanned` and in `crates` of {POLICY_NAME}: it is scanned or "
+                f"it is not"
+            )
+        elif crate not in members:
+            problems.append(
+                f"{crate}: `unscanned` in {POLICY_NAME} names it, but rust/ has no such crate; "
+                f"remove it"
+            )
+        elif crate not in reached:
+            problems.append(
+                f"{crate}: `unscanned` in {POLICY_NAME} names it, but no kernel crate or shipped "
+                f"binary compiles it any more; remove it"
+            )
+        if not isinstance(reason, str):
+            problems.append(
+                f"{crate}: its `unscanned` reason is not text ({type(reason).__name__}); say why "
+                f"it may use what it uses"
+            )
+        elif len(reason.strip()) < MIN_REASON:
+            problems.append(
+                f"{crate}: its `unscanned` reason is {len(reason.strip())} characters, under "
+                f"{MIN_REASON}; say why it may use what it uses"
+            )
+    return problems
+
+
+_RELEASE_BUILD = re.compile(r"(?m)^[^#\n]*\bcargo build\b[^\n]*--release[^\n]*$")
+
+
+def shipped_problems(shipped: Any, workflow_text: str) -> list[str]:
+    """The crates the workflow builds with ``cargo build --release -p <crate>`` are the policy's
+    ``shipped``, no more and no fewer: the list of what is compiled into the binary is the
+    workflow's, not a second opinion."""
+    built: set[str] = set()
+    for line in _RELEASE_BUILD.findall(workflow_text):
+        built |= set(re.findall(r"(?:^|\s)-p (\S+)", line))
+    listed = set(shipped) if isinstance(shipped, list) else set()
+    problems = [
+        f"{WORKFLOW_NAME} builds `{c}` with `cargo build --release`, which `shipped` in "
+        f"{POLICY_NAME} does not name: what is compiled into the binary is held to the policy"
+        for c in sorted(built - listed)
+    ]
+    problems += [
+        f"`shipped` in {POLICY_NAME} names '{c}', which {WORKFLOW_NAME} does not build with "
+        f"`cargo build --release -p {c}`; remove it"
+        for c in sorted(listed - built)
+    ]
+    return problems
 
 
 # --- the source of the kernel modules -------------------------------------------------------
@@ -1521,6 +1644,11 @@ def _crate_dir_problems(
     if manifest is None:
         return [f"{why}: {shown}/Cargo.toml cannot be read as a manifest"]
     package = (manifest.get("package") or {}).get("name")
+    if package is None:
+        return [
+            f"{why}: {shown}/Cargo.toml has no [package] table naming a crate (a [project] table "
+            f"is not one): a crate lives in the directory of its name (rust/<name>)"
+        ]
     if package != name:
         return [
             f"{why}: the directory {shown} builds the crate {package!r}, not '{name}': a crate "
@@ -1703,27 +1831,35 @@ def check(
             "(a gate that cannot run is not a pass)"
         )
     members = workspace_members(cargo, rust)
-    observed = observe(
-        sorted(policy["crates"]), rust, cargo, policy["targets"], locked=locked, members=members
+    shipped = [c for c in policy.get("shipped") or [] if c in members and c not in policy["crates"]]
+    everything = observe(
+        sorted(policy["crates"]) + sorted(shipped),
+        rust,
+        cargo,
+        policy["targets"],
+        locked=locked,
+        members=members,
     )
+    observed = {c: everything[c] for c in policy["crates"]}
     source = member_problems(policy, members, rust)
+    source += closure_problems(policy, everything, members)
     source += local_package_problems(rust, local_packages(cargo, rust, locked=locked))
     binary = scanner or scanner_binary(cargo, rust, locked=locked)
     source += source_problems(rust, policy, observed, binary)
     workflow = repo_root / WORKFLOW
     kernel = sorted(c for c, e in policy["crates"].items() if e.get("role") != "tool")
     source += kernel_workflow.coverage_problems((policy.get("workflow") or {}).get("steps"), kernel)
-    flow = (
-        workflow_problems(
-            workflow.read_text(encoding="utf-8"),
+    if workflow.is_file():
+        text = workflow.read_text(encoding="utf-8")
+        flow = workflow_problems(
+            text,
             sorted(policy["crates"]),
             policy["targets"],
             policy.get("ci_job", kernel_workflow.CI_JOB),
             (policy.get("workflow") or {}).get("steps"),
-        )
-        if workflow.is_file()
-        else [f"{WORKFLOW_NAME} does not exist"]
-    )
+        ) + shipped_problems(policy.get("shipped"), text)
+    else:
+        flow = [f"{WORKFLOW_NAME} does not exist"]
     return evaluate(policy, observed, source) + flow
 
 

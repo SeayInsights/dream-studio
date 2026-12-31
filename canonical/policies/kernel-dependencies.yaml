@@ -35,8 +35,21 @@
 #             path), none is a link or a nested workspace, there is no `exclude`,
 #             `default-members`, root `[package]` or Cargo.toml in the repository root, and the
 #             `path` of every dependency (any table, any target), `[workspace.dependencies]`,
-#             `[patch]` and `[replace]` is `../<crate>` for a listed member. Read from the
-#             manifests before cargo runs and then asked of `cargo metadata`.
+#             `[patch]` and `[replace]` names a listed member: `../<crate>` in the manifest of a
+#             member, and `<crate>` (no `../`) in rust/Cargo.toml, whose own directory is rust/.
+#             Read from the manifests before cargo runs and then asked of `cargo metadata`.
+# shipped:    the crates built into the shipped binary: those `cargo build --release -p <crate>`
+#             builds in the workflow, no more and no fewer (the workflow is read for it).
+# unscanned:  the local crates that are out of scope of the source scan, each with the reason it may
+#             use what it uses. Every workspace crate in the closure of a kernel crate or of a
+#             `shipped` crate (computed for the shipped platforms and for every platform cargo
+#             knows, as `cargo tree -e normal,build` prints it) must be a `crates` entry (scanned
+#             with an allow-list and capabilities) or named here: one that is neither is refused,
+#             because a path dependency of a kernel crate is that crate's own code. A row for a
+#             crate that is also in `crates`, that rust/ does not have, or that no kernel crate or
+#             shipped crate reaches any more fails, and so does a reason that is not text or is
+#             shorter than 40 characters. The reason is the operator's statement and is not
+#             checked against the source: see `not_covered`.
 # patches:    the crates rust/Cargo.toml may [patch]; none. A [replace] entry is refused outright,
 #             and so is a [patch] or [replace] in a kernel crate's own manifest.
 #             A cargo config file (.cargo/config or .cargo/config.toml, in the repository root or
@@ -123,6 +136,7 @@ toolchain: stable
 ci_job: ds-store
 workspace_members: [ds-analytics, ds-authority, ds-checks, ds-cli, ds-cmds, ds-doors, ds-events, ds-golden, ds-install, ds-kernel-scan, ds-native, ds-projections, ds-queries, ds-spool, ds-store]
 patches: []
+shipped: [ds-cli]
 targets:
   - x86_64-unknown-linux-gnu
   - aarch64-apple-darwin
@@ -421,6 +435,111 @@ crates:
       - windows_x86_64_msvc@0.52.6
       - zerocopy@0.8.66
       - zmij@1.0.23
+  ds-authority:
+    role: kernel
+    note: "The work-order lifecycle, the ledger writers and the close gates over them. A path dependency of ds-checks and ds-spool, so it is compiled into two kernel crates and is scanned as kernel code with the rest."
+    workspace: [ds-events]
+    workspace_closure: [ds-events, ds-store]
+    direct:
+      regex: "recognising the Score and Verdict lines of a check run in close_exec"
+      rusqlite: "SQLite access to the authority tables; the bundled build is the one essential dependency of the kernel"
+      serde_json: "JSON values: event payloads, task and work-order records, check results"
+      thiserror: "error enums"
+      uuid: "event and correlation ids (v4)"
+    capabilities:
+      src/artifacts.rs: [fs]
+      src/close_advisories.rs: [fs]
+    other_targets:
+      - bumpalo@3.20.4
+      - js-sys@0.3.108
+      - pin-project-lite@0.2.19
+      - r-efi@7.2.0
+      - redox_syscall@0.5.18
+      - rustversion@1.0.23
+      - tokio@1.55.0
+      - wasm-bindgen-macro-support@0.2.131
+      - wasm-bindgen-macro@0.2.131
+      - wasm-bindgen-shared@0.2.131
+      - wasm-bindgen@0.2.131
+      - zerocopy-derive@0.8.66
+    allow:
+      - ahash@0.8.17
+      - aho-corasick@1.1.5
+      - allocator-api2@0.2.22
+      - autocfg@1.5.2
+      - bit-set@0.8.0
+      - bit-vec@0.8.0
+      - bitflags@2.13.2
+      - borrow-or-share@0.2.4
+      - bytecount@0.6.9
+      - cc@1.16.0
+      - cfg-if@1.0.5
+      - data-encoding@2.11.1
+      - email_address@0.2.10
+      - equivalent@1.0.3
+      - fallible-iterator@0.3.0
+      - fallible-streaming-iterator@0.1.9
+      - fancy-regex@0.21.0
+      - find-msvc-tools@0.1.18
+      - fluent-uri@0.4.1
+      - foldhash@0.2.0
+      - getrandom@0.4.4
+      - hashbrown@0.14.5
+      - hashbrown@0.17.2
+      - hashlink@0.9.1
+      - heck@0.5.0
+      - indexmap@2.15.0
+      - itoa@1.0.19
+      - jsonschema-graph@0.67.0
+      - jsonschema-regex@0.67.0
+      - jsonschema-value@0.67.0
+      - jsonschema@0.67.0
+      - libc@0.2.192
+      - libsqlite3-sys@0.30.1
+      - lock_api@0.4.14
+      - memchr@2.8.4
+      - micromap@0.3.0
+      - num-bigint@0.4.8
+      - num-integer@0.1.47
+      - num-traits@0.2.19
+      - once_cell@1.21.4
+      - outref@0.5.2
+      - parking_lot@0.12.5
+      - parking_lot_core@0.9.12
+      - percent-encoding@2.3.2
+      - pkg-config@0.3.34
+      - proc-macro2@1.0.112
+      - quote@1.0.47
+      - ref-cast-impl@1.0.27
+      - ref-cast@1.0.27
+      - referencing@0.67.0
+      - regex-automata@0.4.19
+      - regex-syntax@0.8.12
+      - regex@1.13.2
+      - rusqlite@0.32.1
+      - scopeguard@1.2.0
+      - serde@1.0.230
+      - serde_core@1.0.230
+      - serde_derive@1.0.230
+      - serde_json@1.0.157
+      - shlex@2.0.1
+      - smallvec@1.16.7
+      - strum@0.28.0
+      - strum_macros@0.28.0
+      - syn@2.0.119
+      - syn@3.0.10
+      - thiserror-impl@1.0.69
+      - thiserror@1.0.69
+      - unicode-general-category@1.1.0
+      - unicode-ident@1.0.27
+      - uuid-simd@0.8.0
+      - uuid@1.30.0
+      - vcpkg@0.2.15
+      - version_check@0.9.5
+      - vsimd@0.8.0
+      - windows-link@0.2.1
+      - zerocopy@0.8.66
+      - zmij@1.0.23
   ds-checks:
     role: kernel
     note: "TEST-CHECK and SQL-CHECK execution and the close gates over their results. Links the whole of ds-native for contained execution, so its closure includes the code-analysis crates until contain and egress are split out of ds-native into a crate of their own."
@@ -674,6 +793,19 @@ crates:
       - syn@2.0.119
       - unicode-ident@1.0.27
       - zmij@1.0.23
+unscanned:
+  ds-cli:
+    "The `ds` command line: argument parsing, routing and printing for what the other crates implement, and nothing it decides is a security decision. It uses std::fs to read and write the files a command names (a spec, an output file, a source file, a migrations directory, the WAL file of a database). It uses std::process::Command in one command, `contain`, and hands that child at once to ds_native::contain::run_merged, so the containment is the scanned ds-native. std::net is only the IpAddr type of the `egress --bind` option: the listening socket is made in ds_native::egress, which is scanned. It has no unsafe, no libc and no windows-sys."
+  ds-cmds:
+    "Small command groups (config, diagnostics, escalation, status, lifecycle) answered from the home's own files and databases. It uses std::fs to list, read, create and write files under the home and to canonicalise paths. It uses no std::net, no std::process, no std::env, no std::thread and no unsafe."
+  ds-doors:
+    "The authoring and lifecycle doors of `ds work-order`: they validate a request and emit the event through ds-spool, then ingest and project it, while the vocabulary, the transition table and the replay are ds-authority's and the check execution is ds-checks', both scanned. It uses std::fs to read and write the project marker file and to walk a project root, std::env for the run id and the working directory, std::thread to poll a lock and to read the output of a child, and std::process::Command only to run `git` (gitx.rs). It uses no std::net, no unsafe and no libc. It has four local macro_rules, which the source scan would refuse in a kernel crate."
+  ds-install:
+    "The installed-runtime commands: backup, restore, update, repair, the file-reading checks of doctor and the activation step of self-install. It uses std::fs to copy, rename, read and remove files under the runtime home and the backup directory, and std::process::Command only on Windows, to run `cmd /C mklink /J` for a junction (app.rs). Its build script (build.rs, std::fs) reads the migrations directory and prints one cargo:rustc-env line. It uses no std::net, no unsafe and no libc."
+  ds-projections:
+    "The projection engine: it reads the dual canonical tables and dispatches events to the projections ds-authority implements, through rusqlite. It uses no std::fs, std::net, std::process, std::env, std::thread or unsafe at all."
+  ds-queries:
+    "The read-only query commands: they open studio.db read-only through rusqlite and print one document. It reads one marker file with std::fs (migrations-activated-version). Its build script (build.rs, std::fs and std::env) reads the migrations directory and writes migrations.rs into OUT_DIR. It uses no std::net, no std::process, no std::thread and no unsafe."
 # The first steps of the ci_job, in order, each as the mapping the workflow has: the same keys with
 # the same values. `run` is compared whole (only the white space at the ends of its lines and the
 # newlines at its end are ignored) and no line of it is read as shell; an action is pinned by name,
@@ -700,7 +832,7 @@ workflow:
     - name: Fetch the locked dependencies
       run: cargo fetch --locked
     - name: Build the kernel crates frozen and offline
-      run: cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-spool -p ds-checks -p ds-native
+      run: cargo build --locked --frozen --offline -p ds-store -p ds-events -p ds-authority -p ds-spool -p ds-checks -p ds-native
 not_covered:
   - "A cargo feature that is turned on without adding a crate changes what a crate does and not the list."
   - "The contents of a crate at an admitted name and version: only the checksum in Cargo.lock pins them, and vendoring was rejected."
@@ -721,3 +853,5 @@ not_covered:
   - "`[build] rustdocflags` and a `[host]` table of a cargo config are not refused: they have no effect on a stable `cargo build` of the kernel crates. `[build] target-dir` (where the output goes) and `[build] jobs` are harmless and are not refused either. The `[build] target` key and `CARGO_BUILD_TARGET`/`--target` (which would build a platform the closure does not cover) are: the first in any cargo config, the other two by the pinned workflow step."
   - "A dev-dependency that is a path crate with a build script runs that script under `cargo test` (by design: dev-dependencies are built for tests only and are not counted). The kernel crates declare no `[features]` and no optional dependency, and the workflow passes no `--features` or `--all-features`, so what is built is the default-feature closure the check recomputes; a feature added later would be a change the first item above says is not seen."
   - "The directory rule (a crate is built from the directory of its own name in `rust/` and nowhere else) is read from the manifests of `rust/Cargo.toml` and of its members, and from `cargo metadata`, which lists the path crates cargo resolves from `Cargo.lock` for every platform. It is not applied to a crate cargo is never asked about, such as `rust/ds-kernel-spark`, a workspace of its own and not a member (its own workflow builds it). The source of a member that is not a kernel crate is not scanned: only its `build` and target paths are held plain, which keeps them inside its directory. A cargo that is run with `--manifest-path`, `-C`, `--config` or from another directory, in a step the workflow check does not pin (the steps after the kernel build, the other jobs and the other workflows), builds what it is told and is not read; no workflow does so today."
+  - "A crate named in `unscanned` is not read at all: its source is not scanned for `std::fs`, `std::net`, `std::process` or `unsafe`, its build script (`ds-install` and `ds-queries` have one) is not read for what it prints, its own third-party dependencies are pinned by `Cargo.lock` and not by an allow-list, and the reason beside it is the operator's statement, which the check holds only to being text of at least 40 characters. A reason the source contradicts is not found."
+  - "The local crates of a closure are the ones `cargo tree -e normal,build` prints, for the shipped platforms and for every platform cargo knows: a dev-dependency is not in it (`ds-golden` is built for tests only), and a crate that no kernel crate and no `shipped` crate depends on is in none (`ds-analytics` is a workspace member that nothing links, so it is neither scanned nor named). The shipped binary is the set of crates the workflow builds with `cargo build --release -p <crate>`: a binary built any other way is not known."

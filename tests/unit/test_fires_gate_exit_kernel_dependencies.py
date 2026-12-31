@@ -3,7 +3,7 @@
 The policy tests call ``evaluate()`` on data. The push runs ``main()``, which also reads the
 policy, the Rust sources and the workflow and turns the problems into an exit status. Two inputs
 are stood in for: the closure cargo would report (the policy's own closure plus one crate it does
-not list, with the workspace members the policy pins) and the path of the source checker, which is
+not list, the shipped binary's closure, with the workspace members the policy pins) and the path of the source checker, which is
 the real ds-kernel-scan built once per session from a copy of rust/. Every decision after them is
 the real code. The test first runs the same input without the extra crate and requires 0, so the 1
 is caused by the plant.
@@ -47,6 +47,12 @@ def cargo_reports(monkeypatch, scanner):
                     "workspace_closure": set(entry.get("workspace_closure") or []),
                 },
             }
+        # The shipped binary's closure: every local crate the policy scans or names.
+        local = {c for c, e in policy["crates"].items() if e.get("role") != "tool"}
+        local |= set(policy.get("unscanned") or {})
+        for root in policy.get("shipped") or []:
+            closure = {"workspace_closure": local - {root}}
+            observed[root] = {**closure, "every_target": dict(closure)}
         if extra is not None:
             seen = observed["ds-store"]
             seen["third_party"].add(extra[0])

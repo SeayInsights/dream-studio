@@ -42,11 +42,16 @@ protocol, so a defect or a malicious update in one of them cannot reach the deci
 
 ### What is in the kernel
 
-The current Rust crates that form the kernel are `ds-store`, `ds-events`, `ds-spool`,
-`ds-checks` and the egress and sandbox parts of `ds-native`, about 7.6k lines of source.
-`ds-authority` (about 6.8k lines, the work-order lifecycle and close gates) is decided after
-the kernel experiments. Everything else (`ds-doors`, `ds-cli`, `ds-queries`, `ds-cmds`,
-`ds-projections`, `ds-analytics`, `ds-install`, about 18.5k lines) is glue.
+The current Rust crates that form the kernel are `ds-store`, `ds-events`, `ds-authority`,
+`ds-spool`, `ds-checks` and the egress and sandbox parts of `ds-native`, about 14.4k lines of
+source. `ds-authority` (about 6.8k lines, the work-order lifecycle and close gates) is a path
+dependency of `ds-checks` and `ds-spool`, so it is compiled into two kernel crates and its source
+is scanned as kernel code like theirs; which language it is written in is decided after the
+kernel experiments. Everything else (`ds-doors`, `ds-cli`, `ds-queries`, `ds-cmds`,
+`ds-projections`, `ds-analytics`, `ds-install`, about 18.5k lines) is glue. The glue that the
+shipped binary links is named, with a reason, under `unscanned` in the policy, and the check
+refuses a local crate in the closure of a kernel crate or of the binary that is neither scanned
+nor named there.
 
 ### What stays out of the kernel
 
@@ -142,6 +147,8 @@ removed it stays Python and stays the reference the Rust parity tests are compar
 - **The Rust glue is pinned by the lock, not by a policy.** Its crates are pinned in
   `rust/Cargo.lock` with their checksums and built with `--locked`; nothing vendors them and no
   check names the crates the glue may use. The allow-list below covers the kernel crates only.
+  The glue crates themselves are named: each one that a kernel crate or the shipped binary links
+  is in `unscanned` with a reason, and its source is not read.
   Reducing the glue's dependencies is a goal, not a promise. The Rust glue is also where the
   remaining Python goes: all remaining Python is to be removed, whatever is decided about the
   SPARK core (direction of 2026-12-29, not done).
@@ -151,7 +158,7 @@ removed it stays Python and stays the reference the Rust parity tests are compar
 ### Enforced today
 
 `canonical/policies/kernel-dependencies.yaml` lists, for each of `ds-store`, `ds-events`,
-`ds-spool`, `ds-checks` and `ds-native`, every third-party crate it may depend on,
+`ds-authority`, `ds-spool`, `ds-checks` and `ds-native`, every third-party crate it may depend on,
 transitively, as `name@version`, and the reason for each direct dependency.
 `python -m core.gates.kernel_dependencies` recomputes each crate's closure with
 `cargo tree --locked -p <crate> -e normal,build --target <triple>` for each of the three platforms
@@ -169,6 +176,17 @@ crate and the dependency, when:
   workspace crates is itself pinned (`workspace_members`), so a new or renamed member, and a
   member named like a registry crate on an allow-list, are policy changes; and each kernel
   crate's `workspace_closure` names every workspace crate it reaches at any depth;
+- a local crate is compiled into a kernel crate or into the shipped binary and is neither scanned
+  nor named. Each workspace crate in the closure of a kernel crate (a `crates` entry of the policy,
+  but for the tool) or of a `shipped` crate, for the shipped platforms and for every platform cargo
+  knows, must be a `crates` entry or have a reason under `unscanned`: a path dependency of a kernel
+  crate is that crate's own code, and `ds-authority`, which `ds-checks` and `ds-spool` link, was in
+  none of the two. A row for a crate that is also in `crates`, that `rust/` does not have, or that
+  nothing in the kernel or the binary reaches any more fails, and so does a reason that is not text
+  or is shorter than 40 characters. `shipped` is the set of crates the workflow builds with
+  `cargo build --release -p <crate>`, compared in both directions. The reasons are the operator's
+  classification and are not checked against the source (`ds-cli`, `ds-cmds`, `ds-doors`,
+  `ds-install`, `ds-projections` and `ds-queries` are the glue today);
 - a crate is built from somewhere other than the directory of its own name in `rust/`, the one the source scan reads. Read from the manifests before cargo runs, each refusal naming the directory and the crate: a workspace `members` entry that is not one plain directory name (a glob, a path, `.`, `..`), a member whose directory holds another package (a manifest with a `[project]` table and no `[package]` is one) or is a symbolic link or a junction, or that has a `[workspace]` table (a nested workspace) or a `package.workspace`; an `exclude` or a `default-members` in the workspace (they change what `cargo build` builds), a `[package]` in `rust/Cargo.toml` (the root would be a member of its own) and a `Cargo.toml` in the repository root (`cargo build` there builds that workspace); the `path` of a dependency in any table (`[dependencies]`, `[dev-dependencies]`, `[build-dependencies]`, `[dev_dependencies]`, `[build_dependencies]`, each also under `[target.*]`), of `[workspace.dependencies]`, `[patch]` or `[replace]`, when it is not spelled `../<crate>` (`<crate>` in `rust/Cargo.toml`) or when the directory `<crate>` of `rust/` is not a listed member that holds the package `<crate>`; and the `build` or a target `path` of a member that is not a kernel crate when it is not plain, so it leaves its directory (a kernel crate's are held to more, above). Then cargo is asked the same question: every crate `cargo metadata` reports from a path (members, dev-dependencies, build-dependencies, patches and replacements included) must be in the directory of its own name in `rust/`, so a form of declaring a path the manifest reading does not know is still found, and each workspace member's directory is compared with the same rule. `ds-kernel-scan` also refuses a crate directory that is itself a link, so the scanner and the gate agree. A real cargo was run on each form the tests plant (a member in the directory `ds-checks-real` of the package `ds-checks` beside a clean decoy in `rust/ds-checks`, a glob member, a member `ds-a/../ds-evil`, a root `[package]`, a path dependency or a `[workspace.dependencies]` path outside `rust/`, a dev- or build-dependency on a directory that is not a member, a member that is a junction, and others): it compiles the directory the manifest names, on Windows and on Linux;
 - cargo is told to get crates from somewhere else, or to run something else in place of the
   compiler or linker: a `[source]`, `[patch]`, `paths`, `[registries]`, `[env]` or `[http]` key, a `[build]`
@@ -263,7 +281,8 @@ crate and the dependency, when:
   `extern` block (also `unsafe extern`), inline assembly, a `libc` name that the checker neither
   classifies as a function nor reads as a type or a constant (`*_t`, `c_*`, upper case, a short
   list of structs), a macro it has no grammar for (the standard formatting, assertion,
-  `vec!`, `matches!` and `include_str!` family and `serde_json::json!` are read; any other macro,
+  `vec!`, `matches!` and `include_str!` family, `serde_json::json!` and `rusqlite::params!` are
+  read; any other macro,
   `macro_rules!`, `#[macro_use]` and `#[macro_export]` are refused), and a source that fails to
   parse. A module file declared only under `#[cfg(test)]` is not scanned; one that is also
   declared without it is;
@@ -288,7 +307,7 @@ crate and the dependency, when:
   reason for each direct dependency, but it is a build-time tool and not a kernel dependency. No
   kernel crate may depend on it or reach it, and `cargo tree` of the kernel crates is the same with
   and without it. Of its three direct dependencies, `serde_json` is also a direct dependency of
-  `ds-events`, `ds-spool`, `ds-checks` and `ds-native`, where it was before the checker existed;
+  `ds-events`, `ds-authority`, `ds-spool`, `ds-checks` and `ds-native`, where it was before the checker existed;
   `syn` and `proc-macro2` are in the kernel closures only below proc-macro crates (the derive
   macros), exactly as before, and no kernel crate depends on `syn` directly. A test checks each
   of these statements;
@@ -331,8 +350,8 @@ neither list, a version outside the pins, a non-registry source, a workspace cra
 not allow and a direct dependency without a reason fail on any platform, and an `other_targets`
 entry that is shipped, or that no platform needs, fails too.
 
-Closures today, in distinct third-party crates: `ds-store` 32, `ds-events` 75, `ds-spool` 83,
-`ds-checks` 102, `ds-native` 53; 107 in all, because `ds-checks` links all of `ds-native`. 110
+Closures today, in distinct third-party crates: `ds-store` 32, `ds-events` 75, `ds-authority` 75,
+`ds-spool` 83, `ds-checks` 102, `ds-native` 53; 107 in all, because `ds-checks` links all of `ds-native`. 110
 `name@version` pins in all, because `hashbrown`, `syn` and `windows-sys` are each at two
 versions. A test recomputes these figures from the policy.
 
@@ -357,6 +376,8 @@ versions. A test recomputes these figures from the policy.
 - `[build] rustdocflags` and a `[host]` table of a cargo config are not refused: they have no effect on a stable `cargo build` of the kernel crates. `[build] target-dir` (where the output goes) and `[build] jobs` are harmless and are not refused either. The `[build] target` key and `CARGO_BUILD_TARGET`/`--target` (which would build a platform the closure does not cover) are: the first in any cargo config, the other two by the pinned workflow step.
 - A dev-dependency that is a path crate with a build script runs that script under `cargo test` (by design: dev-dependencies are built for tests only and are not counted). The kernel crates declare no `[features]` and no optional dependency, and the workflow passes no `--features` or `--all-features`, so what is built is the default-feature closure the check recomputes; a feature added later would be a change the first item above says is not seen.
 - The directory rule (a crate is built from the directory of its own name in `rust/` and nowhere else) is read from the manifests of `rust/Cargo.toml` and of its members, and from `cargo metadata`, which lists the path crates cargo resolves from `Cargo.lock` for every platform. It is not applied to a crate cargo is never asked about, such as `rust/ds-kernel-spark`, a workspace of its own and not a member (its own workflow builds it). The source of a member that is not a kernel crate is not scanned: only its `build` and target paths are held plain, which keeps them inside its directory. A cargo that is run with `--manifest-path`, `-C`, `--config` or from another directory, in a step the workflow check does not pin (the steps after the kernel build, the other jobs and the other workflows), builds what it is told and is not read; no workflow does so today.
+- A crate named in `unscanned` is not read at all: its source is not scanned for `std::fs`, `std::net`, `std::process` or `unsafe`, its build script (`ds-install` and `ds-queries` have one) is not read for what it prints, its own third-party dependencies are pinned by `Cargo.lock` and not by an allow-list, and the reason beside it is the operator's statement, which the check holds only to being text of at least 40 characters. A reason the source contradicts is not found.
+- The local crates of a closure are the ones `cargo tree -e normal,build` prints, for the shipped platforms and for every platform cargo knows: a dev-dependency is not in it (`ds-golden` is built for tests only), and a crate that no kernel crate and no `shipped` crate depends on is in none (`ds-analytics` is a workspace member that nothing links, so it is neither scanned nor named). The shipped binary is the set of crates the workflow builds with `cargo build --release -p <crate>`: a binary built any other way is not known.
 
 cargo-deny was considered for the source and ban checks and is not adopted: the check above
 already reports a non-registry source and a version change by name, and a second tool would be one
