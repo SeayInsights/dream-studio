@@ -2849,6 +2849,23 @@ fn f() { serde_json::json!({ "a" 1 }); }
 crates: serde_json
 refuse: arguments the scan could not read as code
 
+## macros: rusqlite params reads its arguments
+externs: rusqlite
+### src/lib.rs
+use rusqlite::params;
+fn f() { run(params![std::fs::read(p).unwrap(), 1]); run(rusqlite::params![std::process::id()]); run(params![]); }
+### expect
+caps: fs process
+crates: rusqlite
+
+## macros: rusqlite named_params is refused
+externs: rusqlite
+### src/lib.rs
+fn f() { run(rusqlite::named_params! { ":a": 1 }); }
+### expect
+crates: rusqlite
+refuse: a macro the scan does not read
+
 ## macros: include is refused
 ### src/lib.rs
 fn f() { let _ = include!("x.rs"); }
