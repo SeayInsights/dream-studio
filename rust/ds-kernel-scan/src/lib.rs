@@ -471,7 +471,7 @@ fn macro_call(st: &mut State, occ: &Occ, tokens: &TokenStream) {
                 format!(" (which resolves to `{named}`)")
             };
             st.reports[occ.file].refusals.insert(format!(
-                "invokes `{written}!`{which}, a macro the scan does not read: it may expand to any code. The scan reads the standard macros it has a grammar for (format!, assert!, vec!, matches!, include_str! and the like) and serde_json::json!"
+                "invokes `{written}!`{which}, a macro the scan does not read: it may expand to any code. The scan reads the standard macros it has a grammar for (format!, assert!, vec!, matches!, include_str! and the like), serde_json::json! and rusqlite::params!"
             ));
             continue;
         };

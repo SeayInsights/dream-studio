@@ -2864,7 +2864,7 @@ externs: rusqlite
 fn f() { run(rusqlite::named_params! { ":a": 1 }); }
 ### expect
 crates: rusqlite
-refuse: a macro the scan does not read
+refuse: and the like), serde_json::json! and rusqlite::params!
 
 ## macros: include is refused
 ### src/lib.rs
