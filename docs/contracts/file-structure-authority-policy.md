@@ -41,41 +41,32 @@ Architecture Decision Records (ADRs) and pre-implementation spec contracts recor
 
 ## Generated Local Meta Locations
 
-Generated local Work Order artifacts belong under the user's Dream Studio meta root. They are local evidence/projection artifacts by default and are not repo-owned source unless a later Work Order intentionally promotes a redacted fixture or contract example into the repo.
+Generated local narrative artifacts belong under the user's Dream Studio meta root. They are local evidence/projection artifacts by default and are not repo-owned source unless a later Work Order intentionally promotes a redacted fixture or contract example into the repo.
 
 Baseline generated local locations:
 
 | Location | Artifact role |
 | --- | --- |
 | `~/.dream-studio/meta/audit/` | Phase reports, generated Handoff Packet prompts, audit notes, and local narrative evidence. |
-| `~/.dream-studio/meta/work-orders/` | Work Order-specific local artifact storage. |
-| `~/.dream-studio/meta/work-orders/<work-order-id>/approvals/` | Approval artifacts and operator decision gates. |
-| `~/.dream-studio/meta/work-orders/<work-order-id>/evidence/` | General Work Order evidence and validation evidence. |
-| `~/.dream-studio/meta/work-orders/<work-order-id>/security/` | Security review reports, findings, evidence, release gates, and accepted risks. |
-| `~/.dream-studio/meta/work-orders/<work-order-id>/projections/` | Future generated projection outputs, if projections are generated later. |
+
+Work Order state is not stored under the meta root. The authority holds it (see "Work Order Records").
 
 Generic public docs should use portable paths. Absolute Windows paths belong only in local file-backed operator reports, handoffs, evidence, or target-specific context that is not published as generic product documentation.
 
-## Work Order Artifact Structure
+## Work Order Records
 
-A Work Order should use one root:
+A Work Order has no directory of files. The Dream Studio authority holds its state, keyed by the Work Order id:
 
-`~/.dream-studio/meta/work-orders/<work-order-id>/`
-
-Recommended child directories:
-
-| Child path | Contents |
+| Record | Where the authority holds it |
 | --- | --- |
-| `approvals/` | `approval.json`, `request.json`, `operator_decision.json`, and approval evidence. |
-| `evidence/` | Validation evidence, mutation evidence, status evidence, and source-proof records. |
-| `security/` | Security review artifacts. |
-| `security/findings/` | `SecurityFindingRecord` YAML files. |
-| `security/evidence/` | `SecurityEvidenceRecord` YAML files. |
-| `security/accepted_risks/` | `AcceptedRiskRecord` YAML files. |
-| `projections/` | Future generated projection records when the projection contract requires them. |
-| `evals/` | Deterministic eval artifacts. |
+| Work Order and its tasks | The `business_work_orders` and `business_tasks` projections, rebuilt from events. |
+| Ceremony artifacts: operator decisions, decision requests, escalations, reports, evals, the review verdict, context and the change-impact affirmation | Rows of `business_work_order_artifacts`, keyed by Work Order id, `kind` and `instance_key`. The accepted kinds are `core.work_orders.artifacts.VALID_KINDS`. |
+| Security findings | `finding.recorded` events on the `security_events` spine. |
+| Security review report, evidence, accepted-risk and release-gate documents | The `files.db` docstore, written with `ds files write --work-order <work-order-id>` under the logical names `security/review_report.yaml`, `security/evidence/<evidence-id>.yaml`, `security/accepted_risks/<risk-id>.yaml` and `security/release_gate.yaml`. |
 
-Do not write Work Order artifacts into target repositories. Do not spread one Work Order's evidence across unrelated local roots unless a report explicitly references the split and explains why.
+The docstore names are logical names, not paths on disk.
+
+Do not write Work Order artifacts into target repositories. Do not spread one Work Order's evidence across unrelated stores unless a report explicitly references the split and explains why.
 
 ## Audit Report And Handoff Locations
 
@@ -95,19 +86,14 @@ Reports and Handoff Packets are Markdown source artifacts unless another contrac
 
 ## Evidence, Approval, Security, And Projection Locations
 
-| Artifact family | Required or preferred location | Format authority |
+| Artifact family | Where it lives | Format authority |
 | --- | --- | --- |
-| Approval artifact | `~/.dream-studio/meta/work-orders/<work-order-id>/approvals/approval.json` | JSON strict machine/operator gate. |
-| Operator decision request | `~/.dream-studio/meta/work-orders/<work-order-id>/decisions/request.json` or `approvals/request.json` when a phase has not yet split decisions. | JSON strict machine/operator gate. |
-| Operator decision | `~/.dream-studio/meta/work-orders/<work-order-id>/decisions/operator_decision.json` or `approvals/operator_decision.json` when a phase has not yet split decisions. | JSON strict machine/operator gate. |
-| General evidence | `~/.dream-studio/meta/work-orders/<work-order-id>/evidence/` | YAML for operator-facing structured evidence, JSON for strict machine evidence, Markdown for narrative evidence. |
-| Security review report | `~/.dream-studio/meta/work-orders/<work-order-id>/security/review_report.yaml` | YAML structured security source. |
-| Security finding | `~/.dream-studio/meta/work-orders/<work-order-id>/security/findings/<finding-id>.yaml` | YAML finding source. |
-| Security evidence | `~/.dream-studio/meta/work-orders/<work-order-id>/security/evidence/<evidence-id>.yaml` | YAML evidence source. |
-| Accepted risk | `~/.dream-studio/meta/work-orders/<work-order-id>/security/accepted_risks/<risk-id>.yaml` | YAML risk decision source. |
-| Release gate | `~/.dream-studio/meta/work-orders/<work-order-id>/security/release_gate.yaml` | YAML release-gate source. |
-| Projection output | `~/.dream-studio/meta/work-orders/<work-order-id>/projections/<projection-id>.json` | JSON projection record by default. |
-| Event export | `~/.dream-studio/meta/work-orders/<work-order-id>/evidence/<export-id>.jsonl` | JSONL/NDJSON replayable stream. |
+| Approval or operator decision | `business_work_order_artifacts`, kind `operator_decision`. | JSON strict machine/operator gate. |
+| Operator decision request | `business_work_order_artifacts`, kind `decision_request`. | JSON strict machine/operator gate. |
+| General evidence | `business_work_order_artifacts`, kinds `report` and `eval`. | Structured text for operator-facing evidence, JSON for strict machine evidence, Markdown for narrative evidence. |
+| Security finding | `finding.recorded` event on the `security_events` spine. | Event payload. |
+| Security review report, evidence, accepted risk, release gate | `files.db` docstore, written with `ds files write --work-order <work-order-id>`. | YAML structured security source. |
+| Projection output | Derived from the authority on demand; no per-Work-Order copy is stored. | JSON projection record by default. |
 
 ## What Belongs In Git
 
@@ -128,13 +114,6 @@ Keep these local under `~/.dream-studio/meta/`:
 
 - phase reports;
 - generated Handoff Packet prompts;
-- approval artifacts;
-- operator decision artifacts;
-- Work Order evidence;
-- mutation and validation evidence;
-- security review outputs;
-- release-gate artifacts;
-- generated projection records;
 - local audit notes.
 
 Local meta artifacts may be referenced by reports and handoffs, but they are not automatically repo-owned source.
@@ -160,23 +139,18 @@ Generated files must not become canonical source by accident. If a generated out
 | Work Order ID | `wo-dream-studio-<phase-id>-<short-slug>` for Dream Studio work. |
 | Phase report | `YYYY-MM-DD-phase<phase-id>-<short-slug>-report.md`. |
 | Handoff prompt | `YYYY-MM-DD-phase<phase-id>-<short-slug>-prompt.md`. |
-| Approval artifact | `approval.json` inside the Work Order `approvals/` directory. |
-| Operator decision request | `request.json` inside `decisions/` or `approvals/`. |
-| Operator decision | `operator_decision.json` inside `decisions/` or `approvals/`. |
-| Evidence artifact | `<evidence-id>.yaml`, `<evidence-id>.json`, or `<evidence-id>.md` depending on format authority. |
-| Mutation evidence | `mutation_validation_evidence.yaml` when recording a bounded mutation slice. |
-| Security review report | `review_report.yaml`. |
-| Security finding | `<finding-id>.yaml` under `security/findings/`. |
-| Security evidence | `<evidence-id>.yaml` under `security/evidence/`. |
-| Release gate | `release_gate.yaml`. |
-| Projection output | `<projection-id>.json` unless the projection contract requires another format. |
+| Work Order artifact | The `kind` (and `instance_key` where the kind is multi-instance) of its `business_work_order_artifacts` row. |
+| Security review report | Docstore name `security/review_report.yaml`. |
+| Security evidence | Docstore name `security/evidence/<evidence-id>.yaml`. |
+| Accepted risk | Docstore name `security/accepted_risks/<risk-id>.yaml`. |
+| Release gate | Docstore name `security/release_gate.yaml`. |
 
-Use stable lowercase slugs with hyphens for file names. Use stable IDs from the artifact contract inside the file.
+Use stable lowercase slugs with hyphens for file and docstore names. Use stable IDs from the artifact contract inside the document.
 
 ## Generated-Vs-Canonical Authority Rules
 
 - Canonical repo-owned contracts live under `docs/contracts/`.
-- Canonical local Work Order evidence lives under the specific Work Order root in `~/.dream-studio/meta/work-orders/`.
+- Canonical Work Order records live in the authority, keyed by Work Order id; no directory of per-Work-Order files is canonical.
 - Generated reports and handoffs in `~/.dream-studio/meta/audit/` are file-backed evidence for continuity, but they do not replace repo-owned contracts.
 - Projection, report, and export artifacts must declare or preserve source artifact refs.
 - A projection must not become authority over Work Orders, operator decisions, Handoff Packets, security reports, or release gates.

@@ -17,7 +17,6 @@ erDiagram
     research_evidence ||--o{ source_refs : cites
     milestones ||--o{ research_evidence : may_require
     milestones ||--o{ release_gates : gates
-    projects ||--o{ paused_work : records
     projects ||--o{ open_questions : tracks
     projects ||--o{ projections : derives
     projects ||--o{ security_findings : records
@@ -118,12 +117,6 @@ erDiagram
         string decision
         string criteria
     }
-    paused_work {
-        string paused_work_id PK
-        string project_id FK
-        string resume_policy
-        string status
-    }
     projections {
         string projection_id PK
         string project_id FK
@@ -151,5 +144,5 @@ erDiagram
 
 %% Canonical authority tables: projects, project_authority, stage_gates, milestones, work_orders, internal_steps, approvals, operator_decisions, events.
 %% Projection/derived tables: projections.
-%% Evidence/source-ref tables: artifacts, handoffs, validations, commits, security_findings, release_gates, paused_work, open_questions, artifact_lifecycle, research_evidence, source_refs.
+%% Evidence/source-ref tables: artifacts, handoffs, validations, commits, security_findings, release_gates, open_questions, artifact_lifecycle, research_evidence, source_refs.
 %% Deferred/excluded domains: cloud/org/global enterprise sync, external target repo implementation tables, secret harvesting tables.
