@@ -1,7 +1,7 @@
 """WO-LEARN E2E: gap/learning → improvement loop verification.
 
 Proves:
-  1. WorkflowPatternAnalyzer.analyze() is now wired into end_session() (Phase 19.4)
+  1. WorkflowPatternAnalyzer.analyze() is wired into run_session_end_analyzers() (Phase 19.4)
   2. The full friction → classification → extension pipeline works end-to-end
   3. Extensions are proposed in ds_user_extensions via confirm_signal() (operator step)
   4. RetroactiveValidator.increment_for_session() increments past_wo_count for
@@ -142,7 +142,7 @@ def _insert_friction_signal(
 
 
 class TestWorkflowPatternAnalyzerIsWired:
-    """Prove WorkflowPatternAnalyzer is importable and wired into end_session() code path."""
+    """Prove WorkflowPatternAnalyzer is importable and wired into run_session_end_analyzers() code path."""
 
     def test_analyzer_importable(self):
         from projections.core.analyzers.workflow_patterns import WorkflowPatternAnalyzer
@@ -159,7 +159,7 @@ class TestWorkflowPatternAnalyzerIsWired:
         # No canonical_events → no patterns → empty result, no exception
         assert results == []
 
-    def test_end_session_code_includes_analyzer_block(self):
+    def test_session_end_analyzers_include_the_analyzer_block(self):
         """Verify the wiring exists in studio_db source without executing it."""
         import inspect
 

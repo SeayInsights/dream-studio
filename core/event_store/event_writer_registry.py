@@ -7,11 +7,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from .connection import (
-    _CanonicalEventType,
     _NOW,
     _db_transaction,
     _reraise_if_busy,
-    _try_emit_canonical,
     _with_retry,
 )
 
@@ -116,39 +114,6 @@ def upsert_project(
                     "UPDATE business_projects SET detected_stack = ? WHERE project_id = ?",
                     (project_type, project_id),
                 )
-        return True
-    except Exception as e:
-        _reraise_if_busy(e)
-        return False
-
-
-@_with_retry
-def update_project_stats(
-    project_id: str, *, sessions_delta: int = 0, tokens_delta: int = 0, db_path: Path | None = None
-) -> bool:
-    # reg_projects deleted in migration 084. Update business_projects instead.
-    # Only applies when project_id is a UUID that exists in business_projects.
-    try:
-        with _db_transaction(db_path) as c:
-            c.execute(
-                """UPDATE business_projects SET
-                    total_sessions = total_sessions + ?,
-                    total_tokens = total_tokens + ?,
-                    last_session_at = ?,
-                    updated_at = ?
-                   WHERE project_id = ?""",
-                (sessions_delta, tokens_delta, _NOW(), _NOW(), project_id),
-            )
-
-            # Event emission (additive side-effect) — TA0c: activity_log retired
-            _try_emit_canonical(
-                _CanonicalEventType.PROJECT_STATS_UPDATED,
-                {
-                    "project_id": project_id,
-                    "sessions_delta": sessions_delta,
-                    "tokens_delta": tokens_delta,
-                },
-            )
         return True
     except Exception as e:
         _reraise_if_busy(e)

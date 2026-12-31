@@ -30,26 +30,16 @@ from .migration_runner import (  # noqa: F401
 )
 
 from .event_writer import (
-    cache_research,
-    capture_approach,
     clear_expired_sentinels,
     clear_registry,
-    draft_lesson,
-    end_session,
     import_buffer,
-    insert_approach,
-    insert_hook_execution,
     apply_lesson,
-    insert_lesson,
     insert_operational_snapshot,
-    insert_session,
-    log_skill_execution,
     promote_lesson,
     reject_lesson,
     rolling_window_prune,
     run_session_end_analyzers,
     set_sentinel,
-    update_project_stats,
     upsert_gotcha,
     upsert_project,
 )
@@ -78,12 +68,8 @@ from .migration_runner import (
 )
 
 __all__ = [
-    "cache_research",
-    "capture_approach",
     "clear_expired_sentinels",
     "clear_registry",
-    "draft_lesson",
-    "end_session",
     "get_approach_patterns",
     "get_best_approaches",
     "get_gotchas_for_skill",
@@ -98,15 +84,10 @@ __all__ = [
     "get_skill_summaries",
     "has_sentinel",
     "import_buffer",
-    "insert_approach",
-    "insert_hook_execution",
     "apply_lesson",
-    "insert_lesson",
     "insert_operational_snapshot",
-    "insert_session",
     "last_run",
     "list_projects",
-    "log_skill_execution",
     "main",
     "promote_lesson",
     "reject_lesson",
@@ -116,7 +97,6 @@ __all__ = [
     "schema_version",
     "search_gotchas_db",
     "set_sentinel",
-    "update_project_stats",
     "upsert_gotcha",
     "upsert_project",
 ]

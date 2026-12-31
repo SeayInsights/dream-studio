@@ -1817,6 +1817,16 @@ _NO_TABLE = (
     "it; retire it with its route and vector"
 )
 
+
+def _writer_gone(writer: str, readers: str) -> str:
+    return (
+        f"its only writer, {writer}, had no caller outside the tests and was deleted by DEF-75, so "
+        f"nothing emits it ({readers}); retire the type with its route and vector (DEF-73)"
+    )
+
+
+_NOT_READ = "nothing reads it"
+
 #: Registered types with no producer, each with its reason. A type leaves this table by gaining a
 #: producer or by being retired; the test fails on a type that is in neither state, and on a row here
 #: that no longer describes a producerless registered type.
@@ -1881,6 +1891,19 @@ PRODUCERLESS_EVENT_TYPES = {
     "audit.improvement_found": _NO_EMITTER,
     "quality.score.recorded": _NO_EMITTER,
     "system.hook.finding.created": _NO_EMITTER,
+    # DEF-75: types whose only writers were functions that only tests called. (The old guard still
+    # counts system.session.recorded and .closed as produced, because the workflow-pattern analyzer
+    # names them in a constant; the reachability-aware guard that follows names them here.)
+    "research.cache_stored": _writer_gone("cache_research", _NOT_READ),
+    "skill.executed": _writer_gone("log_skill_execution", _NOT_READ),
+    "system.hook.execution.logged": _writer_gone(
+        "insert_hook_execution", "the DuckDB hook_executions view and doctor_bypass still read it"
+    ),
+    "system.approach.captured": _writer_gone(
+        "insert_approach, through capture_approach", _NOT_READ
+    ),
+    "system.project_stats.updated": _writer_gone("update_project_stats", _NOT_READ),
+    "system.lesson.captured": _writer_gone("insert_lesson", _NOT_READ),
 }
 
 #: Retired by DEF-61: no producer, no reader. Registering one again is a decision, not an accident.

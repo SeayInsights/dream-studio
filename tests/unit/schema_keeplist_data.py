@@ -128,8 +128,9 @@ CLASSIFICATION: dict[str, str] = {
     "raw_session_token_accumulators": "DROP",  # Created migration 145, DROPPED migration 151 (WO-FILESDB-REVET): denormalized SUM of token.consumed (verified noise); session totals derive from token.consumed via DuckDB
     "raw_sentinels": "KEEP",
     "raw_sessions": "KEEP",  # Read-WRITE session-lifecycle authority, NOT a read-model:
-    #                          end_session() UPDATEs ended_at/duration_s/outcome; record_session()
-    #                          INSERTs. handoff_consumed is a mutable flag with NO canonical-event
+    #                          the session writers (end_session() UPDATEd ended_at/duration_s/outcome,
+    #                          insert_session() INSERTed) were removed in DEF-75, their only callers
+    #                          being tests. handoff_consumed is a mutable flag with NO canonical-event
     #                          source; nothing sets it (mark_handoff_consumed() was removed) and nothing
     #                          reads it (get_latest_unconsumed_handoff() was removed with insert_handoff()
     #                          and the other raw_handoffs helpers, DEF-58); the column is only a column.

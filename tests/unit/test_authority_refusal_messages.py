@@ -3,7 +3,8 @@
 Every CLI path that needs the authority said "Run migrate init first" -- in an
 installed home that advice re-creates an empty authority over the lost one. And a
 hook that hit the guard's refusal swallowed it into a fallback file, so nobody in the
-session ever learned that every write was failing.
+session ever learned that every write was failing. (The hook writer that printed the refusal,
+``insert_hook_execution``, had no caller outside its tests and was removed in DEF-75.)
 """
 
 from __future__ import annotations
@@ -48,19 +49,3 @@ def test_a_fresh_home_still_gets_the_bootstrap_hint(tmp_path):
 
     with pytest.raises(RuntimeError, match="migrate init"):
         get_project_list(source_root=Path("."), dream_studio_home=tmp_path / "fresh")
-
-
-def test_a_hook_surfaces_the_refusal_once_per_session(marked_home, capsys):
-    from core.event_store.event_writer_hooks import insert_hook_execution
-
-    for _ in range(3):
-        assert (
-            insert_hook_execution(
-                "on-x", "PostToolUse", {}, "2026-10-16T00:00:00+00:00", session_id="s-1"
-            )
-            == -1
-        )
-    err = capsys.readouterr().err
-    assert err.count("Refusing to create") == 1, err
-    insert_hook_execution("on-x", "PostToolUse", {}, "2026-10-16T00:00:00+00:00", session_id="s-2")
-    assert capsys.readouterr().err.count("Refusing to create") == 1
