@@ -1,6 +1,6 @@
 # Improvement Model — Phase 19 Gap/Learning Loop
 
-**Last reviewed:** 2026-06-08 — WO-LEARN (cf6a8d97-08b3-403e-81c2-2c4228a541f7)
+**Last reviewed:** 2026-12-31 — DEF-78: the session-close writer `end_session` and the SI recorders are gone; the wiring section says `run_session_end_analyzers()` has no caller and nothing runs the four phases
 
 ## What This Is
 
@@ -34,11 +34,12 @@ adaptation.
      │  increments: ds_user_extensions.past_wo_count for experimental extensions
      │  auto-validates when past_wo_count ≥ 5 (Decision 6 threshold)
      ▼
- end_session() returns
+ run_session_end_analyzers() returns
 ```
 
-All four phases are **non-blocking** — session close completes even if any phase
-errors. Each phase uses its own connection (from `get_connection()`) and closes it
+**Status: nothing runs this loop.** `run_session_end_analyzers()` is defined and tested, but
+nothing in this repository calls it (see the wiring section below). All four phases are
+**fail-open** — one phase erroring never stops the next. Each phase uses its own connection (from `get_connection()`) and closes it
 in a `finally` block.
 
 ---
@@ -48,8 +49,9 @@ in a `finally` block.
 The loop is intentionally NOT fully automated. After GapClassifier classifies a
 signal, an operator confirms it via:
 
-`GapClassifier.confirm_signal()` does this. The `ds learn review` / `ds learn confirm`
-commands that called it were removed (#998), so there is no operator entry point today.
+`GapClassifier.confirm_signal()` does this, but nothing calls it today except tests: the
+`ds learn review` / `ds learn confirm` commands that called it were removed (#998), so there is
+no operator entry point.
 
 `confirm_signal()` creates a `ds_user_extensions` row with `status='proposed'`. The
 extension ID is linked back to the friction signal.
@@ -78,9 +80,15 @@ check. An active extension never patches SKILL.md.
 
 ---
 
-## Wiring in end_session()
+## Wiring of run_session_end_analyzers() (no caller)
 
-Location: `core/event_store/studio_db.py` → `end_session()` (Phase 19 blocks)
+Location: `core/event_store/event_writer_sessions.py` → `run_session_end_analyzers()` (Phase 19 blocks).
+The session-close writer `end_session` that used to run them inline was removed (it had no caller
+outside the tests). Nothing replaced it: no `on-session-end` worker and no `--analyze` entry point
+exists in this repository, and no code calls `run_session_end_analyzers()` outside its tests, so
+these four phases do not run in an installed Dream Studio. A caller must be written, off the hook
+path (the pattern analyzer scans every events row and was measured past three minutes), before the
+loop produces signals.
 
 Order is load-bearing:
 1. FrictionSignalHarvester — capture raw signals
@@ -90,40 +98,22 @@ Order is load-bearing:
 
 ---
 
-## reg_workflows Decision (WO-LEARN Task 3)
+## reg_workflows and track_workflow_success (removed)
 
-**Decision:** `reg_workflows` is retained as the workflow **catalog** (maps workflow IDs
-to YAML paths, categories, and node counts). It is populated by `hydrate_registry.py`
-and read by `get_workflows_by_category()`.
-
-**`track_workflow_success`** (deleted in wave 8) is **not restored**. The equivalent
-need — detecting whether workflow invocations are effective — is covered by
-`ds_workflow_pattern_signals` (confidence scores over co-occurrence counts) and
-`RetroactiveValidator` (eval score delta). These provide richer signal than a
-binary success/failure flag.
-
-`reg_workflows` ≠ `track_workflow_success` — they served different purposes:
-- `reg_workflows`: static catalog of available workflows
-- `track_workflow_success` (retired): runtime success signal per invocation
-
-The workflow pattern analyzer uses `canonical_events` (skill.invoked + session
-boundary events) directly — it does not require `reg_workflows` to function.
+The `reg_workflows` catalog table, `hydrate_registry.py` and `get_workflows_by_category` are gone
+(migration 142 drops the table), and `track_workflow_success` (deleted in wave 8) was not restored.
+Whether workflow invocations are effective is covered by `ds_workflow_pattern_signals` (confidence
+scores over co-occurrence counts) and `RetroactiveValidator` (eval score delta), which read
+`canonical_events` (skill.invoked + session boundary events) directly.
 
 ---
 
-## record_learning_event() / record_skill_evaluation() (WO-LEARN Task 2)
+## record_learning_event() / record_skill_evaluation() (removed)
 
-Both functions remain callable for Shared Intelligence workflows but are **not
-wired into end_session()**. They write to `learning_event_records` and
-`skill_evaluation_runs` (SI subsystem) — distinct tables from the Phase 19
-friction/gap pipeline.
-
-**Superseded by Phase 19** for the learning signal path:
-- `record_learning_event()` ← superseded by `FrictionSignalHarvester` + `GapClassifier`
-- `record_skill_evaluation()` ← superseded by `RetroactiveValidator` eval scoring
-
-The SI functions remain for explicit manual recording in SI workflows where
-structured learning event records with full provenance are needed.
+These two Shared Intelligence recorders and the `learning_event_records` and
+`skill_evaluation_runs` tables they wrote were dropped (migration 142 drops both tables). The
+learning signal path is the Phase 19 pipeline above: `FrictionSignalHarvester` and `GapClassifier`
+for friction, `RetroactiveValidator` for extension validation.
 
 ---
 
@@ -134,9 +124,6 @@ structured learning event records with full provenance are needed.
 | `ds_friction_signals` | FrictionSignalHarvester (write) + GapClassifier (update) | Raw friction + classification |
 | `ds_workflow_pattern_signals` | WorkflowPatternAnalyzer | Skill co-occurrence patterns |
 | `ds_user_extensions` | GapClassifier.confirm_signal() (write) + RetroactiveValidator (update) | Proposed/experimental/active extensions |
-| `reg_workflows` | hydrate_registry.py | Workflow catalog |
-| `learning_event_records` | record_learning_event() | SI subsystem — explicit learning records |
-| `skill_evaluation_runs` | record_skill_evaluation() | SI subsystem — eval run records |
 
 ---
 

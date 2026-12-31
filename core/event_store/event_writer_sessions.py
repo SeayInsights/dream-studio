@@ -27,8 +27,8 @@ def run_session_end_analyzers(session_ids: Sequence[str], *, pattern_analysis: b
     session sentinel was written only after the close returned, a killed run left
     no marker and the next turn started the same scan again.
 
-    Callers run this off the hook path -- ``on-session-end`` hands it to a detached
-    worker (``--analyze``). Order is part of the contract and is pinned by a test: the
+    Nothing calls this today: no ``on-session-end`` worker or ``--analyze`` entry point
+    exists, and a caller must run it off the hook path. Order is part of the contract and is pinned by a test: the
     harvester feeds the classifier, the classifier feeds the pattern analyzer, and the
     validator reads what the session produced.
 

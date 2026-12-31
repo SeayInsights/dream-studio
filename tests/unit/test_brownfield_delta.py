@@ -4,7 +4,7 @@ Tests the layered matcher with five core churn cases:
   1. Reformat (whitespace change) → no delta (hash absorbs it)
   2. Fix a finding → 1 fixed, 0 new
   3. Introduce new finding → 1 new, 0 fixed
-  4. Edit flagged line (same issue, different text) → LLM adjudicates persisting
+  4. Edit flagged line (same issue, different text) → persisting (paired, not churn)
   5. Multiplicity: fix one of two → 1 fixed, 1 persisting (not "1 moved")
 
 Cases 4 and 5 are the hard ones that prove the matcher.
@@ -13,15 +13,16 @@ Cases 4 and 5 are the hard ones that prove the matcher.
 from __future__ import annotations
 
 import uuid
+from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
+from core.projects import delta as delta_module
 from core.projects.delta import (
     ScanDelta,
     _line_proximity,
-    _normalized_path,
     compute_scan_delta,
-    finalize_adjudications,
 )
 from core.projects.intake import compute_finding_hash, _normalize_snippet
 
@@ -59,56 +60,16 @@ def _make_delta_from_lists(
     curr_findings: list,
     project_id: str = "proj-test",
 ) -> ScanDelta:
-    """Build a ScanDelta by running compute_scan_delta logic in-memory (no DB)."""
+    """Run the real compute_scan_delta over two in-memory scans (no DB)."""
     prev_scan_id = str(uuid.uuid4())
     curr_scan_id = str(uuid.uuid4())
+    scans = {prev_scan_id: prev_findings, curr_scan_id: curr_findings}
 
-    # Inline the delta logic for unit-testing without a real DB
-    delta = ScanDelta(
-        curr_scan_id=curr_scan_id,
-        prev_scan_id=prev_scan_id,
-        project_id=project_id,
-    )
-
-    prev_by_hash = {f["finding_hash"]: f for f in prev_findings if f.get("finding_hash")}
-    curr_by_hash = {f["finding_hash"]: f for f in curr_findings if f.get("finding_hash")}
-    exact_match_hashes = set(prev_by_hash) & set(curr_by_hash)
-
-    for h in exact_match_hashes:
-        delta.persisting.append(curr_by_hash[h])
-
-    matched_prev = {prev_by_hash[h]["finding_id"] for h in exact_match_hashes}
-    matched_curr = {curr_by_hash[h]["finding_id"] for h in exact_match_hashes}
-
-    possibly_fixed = [f for f in prev_findings if f["finding_id"] not in matched_prev]
-    possibly_new = [f for f in curr_findings if f["finding_id"] not in matched_curr]
-
-    # Pre-pair
-    candidate_pairs = []
-    paired_prev, paired_curr = set(), set()
-    for pf in possibly_fixed:
-        for cf in possibly_new:
-            if (
-                pf.get("rule_id") == cf.get("rule_id")
-                and _normalized_path(pf.get("file_path")) == _normalized_path(cf.get("file_path"))
-                and _line_proximity(pf.get("start_line"), cf.get("start_line"), 10)
-                and pf["finding_id"] not in paired_prev
-                and cf["finding_id"] not in paired_curr
-            ):
-                candidate_pairs.append((pf, cf))
-                paired_prev.add(pf["finding_id"])
-                paired_curr.add(cf["finding_id"])
-                break
-
-    for f in possibly_fixed:
-        if f["finding_id"] not in paired_prev:
-            delta.fixed.append(f)
-    for f in possibly_new:
-        if f["finding_id"] not in paired_curr:
-            delta.new.append(f)
-    delta.requires_adjudication = candidate_pairs
-
-    return delta
+    with (
+        patch.object(delta_module, "_get_scan_findings", lambda scan_id, _db: scans[scan_id]),
+        patch.object(delta_module, "_get_resolved_links", lambda *_a: []),
+    ):
+        return compute_scan_delta(curr_scan_id, prev_scan_id, project_id, db_path=Path("unused"))
 
 
 # ── Case 1: Reformat → no churn ───────────────────────────────────────────────
@@ -146,7 +107,6 @@ def test_case1_reformat_no_churn():
         delta.fixed_count == 0
     ), f"Reformat should show 0 fixed, got: {[f['finding_id'] for f in delta.fixed]}"
     assert delta.persisting_count == 1, "Reformat should show 1 persisting"
-    assert delta.pending_adjudication_count == 0
 
 
 # ── Case 2: Fix a finding → 1 fixed ──────────────────────────────────────────
@@ -162,7 +122,6 @@ def test_case2_fix_finding():
     assert delta.fixed_count == 1, "Should detect 1 fixed finding"
     assert delta.new_count == 0
     assert delta.persisting_count == 0
-    assert delta.pending_adjudication_count == 0
 
 
 # ── Case 3: New finding → 1 new ───────────────────────────────────────────────
@@ -177,17 +136,14 @@ def test_case3_new_finding():
     assert delta.new_count == 1, "Should detect 1 new finding"
     assert delta.fixed_count == 0
     assert delta.persisting_count == 0
-    assert delta.pending_adjudication_count == 0
 
 
-# ── Case 4: Edit-flagged → LLM adjudicates persisting ─────────────────────────
+# ── Case 4: Edit-flagged → paired as the same issue, persisting ───────────────
 
 
-def test_case4_edit_flagged_becomes_candidate_pair():
-    """Editing a flagged line (same issue, slightly different text) produces a
-    candidate pair for LLM adjudication — not settled as fixed+new.
-
-    The LLM's job: "same issue, edited" (should not churn as fixed+new).
+def test_case4_edit_flagged_is_paired_and_persists():
+    """Editing a flagged line (same issue, slightly different text) is paired by
+    rule, file and line proximity and counted as persisting — not as fixed+new.
     """
     f_prev = _make_finding(
         code_excerpt="console.log('[auth] sendVerificationEmail for', user.email, url)",
@@ -203,59 +159,19 @@ def test_case4_edit_flagged_becomes_candidate_pair():
 
     delta = _make_delta_from_lists([f_prev], [f_curr])
 
-    # Both should be in candidate pairs, NOT in fixed/new
-    assert delta.pending_adjudication_count == 1, (
-        "Edit-flagged pair must become a candidate for LLM adjudication, "
+    assert delta.persisting_count == 1, (
+        "Edit-flagged pair must persist as one issue, "
         f"not fixed={delta.fixed_count}/new={delta.new_count}"
     )
-    assert delta.fixed_count == 0, "Edit-flagged must NOT be marked fixed without LLM"
-    assert delta.new_count == 0, "Edit-flagged must NOT be marked new without LLM"
-
-    # Now simulate LLM says "same issue, edited"
-    prev_f, curr_f = delta.requires_adjudication[0]
-    adjudications = [
-        {
-            "prev_finding_id": prev_f["finding_id"],
-            "curr_finding_id": curr_f["finding_id"],
-            "verdict": "same_edited",
-            "confidence": 0.92,
-        }
-    ]
-    delta = finalize_adjudications(delta, adjudications, db_path=None)
-
-    assert delta.persisting_count == 1, "After LLM verdict 'same_edited' → persisting"
-    assert delta.fixed_count == 0
-    assert delta.new_count == 0
-    assert delta.pending_adjudication_count == 0
+    assert delta.persisting[0]["finding_id"] == f_curr["finding_id"]
+    assert delta.fixed_count == 0, "Edit-flagged must NOT be marked fixed"
+    assert delta.new_count == 0, "Edit-flagged must NOT be marked new"
 
 
-def test_case4_edit_flagged_llm_says_distinct():
-    """If LLM says the edit made them distinct, they become fixed+new."""
-    f_prev = _make_finding(code_excerpt="console.log(user.email)", start_line=53)
-    f_curr = _make_finding(code_excerpt="console.log(user.email)", start_line=54)
-    f_curr["finding_hash"] = compute_finding_hash(
-        "sec-013", "src/auth.ts", "console.log(user.email) changed"
-    )
-    f_curr["code_excerpt"] = "console.log(user.email) changed"
-
-    delta = _make_delta_from_lists([f_prev], [f_curr])
-    if delta.pending_adjudication_count == 0:
-        pytest.skip("No candidate pair formed — lines not close enough")
-
-    prev_f, curr_f = delta.requires_adjudication[0]
-    adjudications = [
-        {
-            "prev_finding_id": prev_f["finding_id"],
-            "curr_finding_id": curr_f["finding_id"],
-            "verdict": "distinct",
-            "confidence": 0.85,
-        }
-    ]
-    delta = finalize_adjudications(delta, adjudications, db_path=None)
-
-    assert delta.fixed_count == 1, "LLM says 'distinct' → prev is fixed"
-    assert delta.new_count == 1, "LLM says 'distinct' → curr is new"
-    assert delta.persisting_count == 0
+def test_a_scan_delta_carries_no_adjudication_state():
+    """Nothing adjudicates a pair, so a delta must not advertise pairs awaiting one."""
+    names = set(ScanDelta.__dataclass_fields__) | set(dir(ScanDelta))
+    assert not {n for n in names if "adjudicat" in n}
 
 
 # ── Case 5: Multiplicity → fix 1 of 2, NOT mis-pair ──────────────────────────
@@ -291,10 +207,6 @@ def test_case5_multiplicity_fix_one_of_two():
     assert delta.persisting_count == 1, "Finding B should persist (exact hash match)"
     assert delta.fixed_count == 1, "Finding A should be fixed"
     assert delta.new_count == 0
-    assert delta.pending_adjudication_count == 0, (
-        "No candidate pairs: finding A has no plausible partner in curr "
-        "(different hash, and B is already matched)"
-    )
 
     # Verify the CORRECT finding was marked fixed (A, not B)
     assert delta.fixed[0]["finding_id"] == "finding-A", "Finding A must be fixed, not B"

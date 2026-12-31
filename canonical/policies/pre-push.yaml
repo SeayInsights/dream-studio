@@ -83,6 +83,11 @@ gates:
       directories (core, scripts, tools, interfaces, rust, canonical) that is not in the tree. It
       sat in the full suite only, so a deletion that left a stale mention in a document was
       found after merge, if at all (DEF-25).
+      Also carries tests/unit/test_findings_docs_match_code.py (about 5 s): the sibling guard for
+      claims about code rather than paths. A document that names `f()` that nothing defines, says
+      `f()` runs or is called when no code references it, or says no function writes a table's
+      rows when one does, fails here (DEF-78). It sat in no gate, so the three claims it checks
+      could drift back unnoticed.
       Also carries tests/unit/test_rust_tests_clean_env.py (about 3 s): the guard that fails when a
       Rust test starts a process or reads DS_*/GIT_*/DREAM_STUDIO_*/CLAUDE* outside
       ds_golden::hermetic. rust/README.md says it fails the build; it was named by no gate.
@@ -138,6 +143,7 @@ gates:
       tests/unit/test_repo_publication_readiness.py,
       tests/unit/test_every_guard_has_a_fires_test.py,
       tests/unit/test_docs_name_only_existing_paths.py,
+      tests/unit/test_findings_docs_match_code.py,
       tests/unit/test_rust_tests_clean_env.py,
       tests/unit/test_kernel_dependency_policy.py,
       tests/unit/test_python_inventory.py,

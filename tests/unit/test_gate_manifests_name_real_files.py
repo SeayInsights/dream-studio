@@ -486,23 +486,56 @@ def test_the_rust_tests_clean_environment_guard_is_in_a_gate_set():
 DOCS_PATH_GUARD = "tests/unit/test_docs_name_only_existing_paths.py"
 
 
+def _carriers_in(pre_push_text: str, test_path: str) -> list[str]:
+    """The blocking pre-push gates whose command names ``test_path``."""
+    gates = yaml.safe_load(pre_push_text)["gates"]
+    return [
+        gate["id"]
+        for gate in gates
+        if test_path in [str(token) for token in gate.get("command") or []]
+        and gate.get("tier", "blocking") == "blocking"
+    ]
+
+
+def _assert_in_a_gate_set(test_path: str) -> None:
+    assert (REPO_ROOT / test_path).is_file()
+    assert _carriers_in(
+        PRE_PUSH.read_text(encoding="utf-8"), test_path
+    ), f"no blocking pre-push gate runs {test_path}"
+    assert test_path in _named_test_paths(
+        CI.read_text(encoding="utf-8")
+    ), f"ci.yml pr-smoke does not run {test_path}"
+
+
 def test_the_docs_path_guard_is_in_a_gate_set():
     """The guard that fails when a document names a path that is not in the tree ran only in the
     full suite, so a push that left a stale mention found out after merge (DEF-25). Like the
     publication-readiness check it must be named by a blocking pre-push gate AND by pr-smoke."""
-    assert (REPO_ROOT / DOCS_PATH_GUARD).is_file()
+    _assert_in_a_gate_set(DOCS_PATH_GUARD)
 
-    gates = yaml.safe_load(PRE_PUSH.read_text(encoding="utf-8"))["gates"]
-    carriers = [
-        gate["id"]
-        for gate in gates
-        if DOCS_PATH_GUARD in [str(token) for token in gate.get("command") or []]
-        and gate.get("tier", "blocking") == "blocking"
-    ]
-    assert carriers, f"no blocking pre-push gate runs {DOCS_PATH_GUARD}"
-    assert DOCS_PATH_GUARD in _named_test_paths(
-        CI.read_text(encoding="utf-8")
-    ), f"ci.yml pr-smoke does not run {DOCS_PATH_GUARD}"
+
+FINDINGS_DOCS_GUARD = "tests/unit/test_findings_docs_match_code.py"
+
+
+def test_the_findings_docs_guard_is_in_a_gate_set():
+    """The guard that fails when a document says code runs, writes or exists and it does not was
+    in no gate and no workflow (DEF-78), so every claim it checks could drift back. It must be
+    named by a blocking pre-push gate AND by pr-smoke, as its sibling the path guard is."""
+    _assert_in_a_gate_set(FINDINGS_DOCS_GUARD)
+
+
+def test_a_gate_set_without_the_findings_docs_guard_is_found():
+    """The check above is not a tautology: the manifest text with the guard taken out has no
+    carrier, and the workflow text with it taken out does not name it."""
+    pre_push = PRE_PUSH.read_text(encoding="utf-8")
+    assert _carriers_in(pre_push, FINDINGS_DOCS_GUARD)
+    without = "\n".join(
+        line for line in pre_push.splitlines() if FINDINGS_DOCS_GUARD not in line.split("#")[0]
+    )
+    assert _carriers_in(without, FINDINGS_DOCS_GUARD) == []
+    ci = CI.read_text(encoding="utf-8")
+    assert FINDINGS_DOCS_GUARD in _named_test_paths(ci)
+    assert FINDINGS_DOCS_GUARD not in _named_test_paths(ci.replace(FINDINGS_DOCS_GUARD, ""))
 
 
 def _gate_module_is_referenced(module: str, texts: dict[str, str]) -> bool:

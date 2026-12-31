@@ -74,26 +74,17 @@ pack-contributed gate waits on `gate:register`, below.
 
 | Item | What exists |
 | --- | --- |
-| Finding honesty fields | The unified `Finding` read model (`core/findings/model.py`) carries `confidence` (`high` \| `medium` \| `low` \| `unknown`), `coverage` (`complete` \| `partial` \| `unknown`) and `limitations` (list, or null when not recorded). They appear in `Finding.to_dict`. `security_events` stores them (migration 161: nullable `confidence`, `coverage`, `limitations` columns, the last a JSON array), and `record_finding` takes them as optional parameters. There is no `finding:record` / `finding:list` capability yet. |
+| Finding honesty fields | The unified `Finding` read model (`core/findings/model.py`) carries `confidence` (`high` \| `medium` \| `low` \| `unknown`), `coverage` (`complete` \| `partial` \| `unknown`) and `limitations` (list, or null when not recorded). They appear in `Finding.to_dict`. `security_events` has columns for them (migration 161: nullable `confidence`, `coverage`, `limitations`, the last a JSON array) and `core/findings/collect.py` reads them. Nothing in this repository writes a finding row, so there is no `finding:record` capability and no writer to call. There is no `finding:list` capability yet. |
 
 The defaults are `unknown`, `unknown`, and null: a finding whose producer recorded nothing
-never reads as high-confidence or complete. In `security_events` NULL is unknown: a row written
-before migration 161, or by a writer that passed none of the three, reads unknown, and a value
-outside the vocabulary is stored as NULL rather than as a certain one (`encode_honesty` uses the
-read model's own normalisers). `limitations` of `[]` records "none exist", which is not the same
-as NULL. The migration is unreleased, so a live authority that has not applied it records the
-finding without the three fields and reads unknown. The guard log passes through the three keys
-when a log line carries them, and the audit-markdown reader attaches one limitation to a blocker
-it had to recover from prose. The SARIF importer records what the file states
-(`properties.precision` as confidence, a failed invocation as partial coverage with that
-limitation) and nothing else. A producer that passes nothing, such as
-`core/projects/intake.py`, has its findings read unknown. A write that cannot encode a value (an object whose
-`__str__` raises) records the finding with the three fields unknown and logs it; a finding
-is never lost to its annotations. `record_finding` returns the new finding id after the row is
-stored; the `finding.recorded` spool envelope is written only after the transaction has
-committed, so a failed write leaves nothing on the spool, and a failure to write the envelope
-(observability only) never loses the row. The SARIF importer uses a result's `ruleIndex` only when the
-indexed rule's id matches the result's `ruleId`.
+never reads as high-confidence or complete. In `security_events` NULL is unknown, and a stored
+value outside the vocabulary reads unknown (the read model's own normalisers decide what is
+recognised). `limitations` of `[]` records "none exist", which is not the same as NULL. The
+migration is unreleased, so a live authority that has not applied it reads every finding as
+unknown. The guard-log reader passes through the three keys when a log line carries them (no code in
+this repository appends to that log), and the audit-markdown reader attaches one limitation to a
+blocker it had to recover from prose. There is no SARIF importer: `templates/security/etl/parse_sarif.py`
+is a template a pack run uses, not a reader of `security_events`.
 
 ### Present today (work-order types: declared in a pack manifest)
 
@@ -235,7 +226,7 @@ What is not shipped:
 
 | Capability | Purpose | Standalone fallback |
 | --- | --- | --- |
-| `finding:record`, `finding:list` | Record and read findings in one typed shape: severity, location, `confidence`, `limitations`, `coverage` (`complete` \| `partial` \| `unknown`), evidence refs. The read model carries the three honesty fields (see "Present today"); storing them in `security_events` is built (migration 161), recording them through a capability is not. The capability needs `record_finding`'s three parameters exposed in `integrations/mcp/tools.py` as a client-gated write tool, and `finding:list` reads `core.findings.collect_findings`. | Append to a JSONL file beside the work; `list` reads it back. |
+| `finding:record`, `finding:list` | Record and read findings in one typed shape: severity, location, `confidence`, `limitations`, `coverage` (`complete` \| `partial` \| `unknown`), evidence refs. The read model carries the three honesty fields and `security_events` has columns for them (migration 161, see "Present today"); recording is not built: no function in this repository writes a finding row (the earlier `record_finding` had no caller and was removed), so the capability needs a writer first and then a client-gated write tool in `integrations/mcp/tools.py`. `finding:list` would read `core.findings.collect.collect_findings`. | Append to a JSONL file beside the work; `list` reads it back. |
 | `evidence:attach` | Attach a content-hashed artifact (scan output, reproduction log) to a finding or work order. | Write the file next to the work; record its SHA256 in the finding. |
 | `gate:register` | Let a pack supply close gates and bind them to its types (work-order types are shipped, see above; gates have no registry yet, and close gates are still the fixed set in `close_gates` bound to types by the `business_work_order_types` rows). | Gates are read from the manifest and applied by the pack's own checklist. |
 | `artifact:write`, `artifact:read` | Named working artifacts (plans, audit reports). Replaces direct `ds files write` calls in pack content. | A project-local directory. |
@@ -247,7 +238,7 @@ backend its output is labelled **unverified**, never passed.
 
 ### Findings: required honesty fields
 
-A finding recorded through `finding:record` carries:
+A finding recorded through `finding:record` (once a writer exists) carries:
 
 - `confidence`: `high` \| `medium` \| `low`. A reader that finds none recorded reports
   `unknown`; it never defaults to `high`.

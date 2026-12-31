@@ -25,6 +25,7 @@ from core.gates import python_inventory as pi
 from core.gates import python_inventory_plan as plan
 from core.gates import python_inventory_rust as rs
 from tests.unit import event_producers as ep
+from tests.unit import event_producers_py as epy
 
 REPO = Path(__file__).resolve().parents[2]
 NOWHERE = Path("/no-such-repository-root")
@@ -1931,14 +1932,16 @@ PRODUCERLESS_EVENT_TYPES = {
         "it; retire it with its route and vector (DEF-73)"
     ),
     "finding.recorded": (
-        "record_finding is called only by persist_security_findings (core/projects/intake.py), "
-        "which nothing calls; the security_events readers remain; delete the dead chain and "
-        "retire the type, or give it a caller (DEF-73)"
+        "its only writer, record_finding, was called only by persist_security_findings, which "
+        "nothing called; both were deleted by DEF-78, so nothing emits it (the security_events "
+        "readers in core/findings still read rows); retire the type with its route and vector "
+        "(DEF-73), or give findings a writer"
     ),
     "finding.status_changed": (
-        "set_finding_status is called only by finalize_adjudications (core/projects/delta.py), "
-        "which only tests call; the security_events readers remain; delete the dead chain and "
-        "retire the type, or give it a caller (DEF-73)"
+        "its only writer, set_finding_status, was called only by finalize_adjudications, which "
+        "only tests called; both were deleted by DEF-78, so nothing emits it (the security_events "
+        "readers in core/findings still read rows); retire the type with its route and vector "
+        "(DEF-73), or give findings a writer"
     ),
     "skill.invoked": (
         "the only dict carrying it is core/eval/runner_process.py's synthetic transcript events, "
@@ -1951,26 +1954,18 @@ PRODUCERLESS_EVENT_TYPES = {
 #: function that holds it. Each row names the file and the symbol that holds the type, and why; the
 #: test fails when the symbol is gone, no longer holds the type, or is used by nothing reachable, and
 #: when the type gains a direct producer (the row is then stale). This is how an intentional dynamic
-#: producer is declared. A type built with no literal at all (an f-string, ``getattr`` on the enum)
-#: needs a function returning it: declare that function.
+#: producer is declared. The guard reads a type held in a constant, a local, a default, an enum member,
+#: a table or the one value a function returns; it does not read an f-string, nor a function that
+#: picks among several types by its arguments. Those are declared here, with the function or table
+#: that names the type.
 DYNAMIC_EVENT_PRODUCERS = {
-    "work_order.review_requested": (
-        "core/work_orders/mutations.py",
-        "_ADVANCE_EVENTS",
-        "advance_work_order emits _ADVANCE_EVENTS[to]; the table is the one place the three names "
-        "are spelled, so no emit call carries the literal",
-    ),
-    "work_order.pushed": (
-        "core/work_orders/mutations.py",
-        "_ADVANCE_EVENTS",
-        "advance_work_order emits _ADVANCE_EVENTS[to]; the table is the one place the three names "
-        "are spelled, so no emit call carries the literal",
-    ),
-    "work_order.ci_failed": (
-        "core/work_orders/mutations.py",
-        "_ADVANCE_EVENTS",
-        "advance_work_order emits _ADVANCE_EVENTS[to]; the table is the one place the three names "
-        "are spelled, so no emit call carries the literal",
+    "execution.completed": (
+        "core/event_store/legacy_bridge.py",
+        "LegacyBridge._map_activity_to_event_type",
+        "core/config/state.py (write_pulse) passes activity_type execution.completed with status "
+        "completed to LegacyBridge.emit_from_legacy, which names the type with "
+        "_map_activity_to_event_type: a function that picks among several types by its arguments, "
+        "which the guard does not read",
     ),
 }
 
@@ -2003,10 +1998,11 @@ def _registered_event_types() -> set[str]:
 
 
 def _tracked_event_sources() -> dict[str, str]:
-    """Every tracked Python and Rust source (and pyproject.toml, which names the console scripts)."""
+    """Every tracked Python and Rust source, and the files that name what runs: pyproject.toml (the
+    console scripts) and the workflows, policies, Makefile and hooks that start a module."""
     out: dict[str, str] = {}
     for path in _git_ls("*"):
-        if not (path.endswith((".py", ".rs")) or path == "pyproject.toml"):
+        if not (path.endswith((".py", ".rs")) or epy._RUNNER_FILE.match(path)):
             continue
         try:
             out[path] = (REPO / path).read_text(encoding="utf-8", errors="replace")
@@ -2039,7 +2035,7 @@ def _event_producer_problems(
         problems.append(
             f"named as producerless but now produced or no longer registered: {stale}; remove the row"
         )
-    short = sorted(t for t, reason in producerless.items() if len(reason) <= 40)
+    short = sorted(t for t, reason in producerless.items() if ep.says_nothing(reason))
     if short:
         problems.append(f"a producerless row whose reason says nothing: {short}")
     again = sorted(set(retired) & registered)
@@ -2087,9 +2083,40 @@ def test_a_retired_event_type_leaves_no_route_vector_or_required_key():
 _T = "planted.orphan.type"
 _MEMBERS = {_T: ["PLANTED_ORPHAN"]}
 
-#: Each of these names the type and none of them emits it. Every one defeated the DEF-61 guard or is
-#: the next thing that would: prose, a read, a dispatch table, a test, a document, a writer nothing
-#: calls.
+#: The planted tree's emitter: a project function that hands its ``event_type`` on to the real sink,
+#: which is how every emitter in this repository is built. Nothing else about the name ``emit``
+#: matters to the guard: ``write_log`` or ``should_emit`` would not be one.
+_EMIT_SRC = (
+    "from canonical.events.envelope import CanonicalEventEnvelope\n\n\n"
+    "def emit(event_type, **fields):\n"
+    "    return CanonicalEventEnvelope(event_type=event_type, session_id=None, payload=fields)\n"
+)
+_HEAD = (
+    "from canonical.events.envelope import CanonicalEventEnvelope\n"
+    "from canonical.events.types import EventType\n"
+    "from core.emit import emit\n"
+    "from spool import writer as _spool\n"
+    "from spool.ingestor import _write_to_dual_canonical\n"
+)
+_RUN = ("core.x",)  # the module the planted tree starts as a program
+
+
+def _planted(files: dict[str, str], roots: tuple[str, ...] = _RUN) -> list[str]:
+    """The planted type's producers over ``files`` (plus the emitter), the module ``core.x`` run."""
+    return sorted(
+        ep.producers({_T}, _MEMBERS, {"core/emit.py": _EMIT_SRC, **files}, extra_roots=roots)
+    )
+
+
+def _py(body: str | dict[str, str], roots: tuple[str, ...] = _RUN) -> list[str]:
+    """``body`` as the text of ``core/x.py`` (head added), or a dict of whole files."""
+    files = {"core/x.py": _HEAD + body} if isinstance(body, str) else body
+    return _planted(files, roots)
+
+
+#: Each of these names the type and none of them emits it. Every one defeated the DEF-61 guard, the
+#: DEF-75 guard or is the next thing that would: prose, a read, a dispatch table, a test, a document,
+#: a writer nothing runs, a call whose name only contains "emit" or "write", code that cannot execute.
 _PY_EVENT_MENTIONS = {
     "module docstring": f'"""Emits "{_T}" when done."""\n',
     "function docstring": f'def f():\n    """emits \'{_T}\'"""\n',
@@ -2121,7 +2148,95 @@ _PY_EVENT_MENTIONS = {
     "a writer only its re-export names": (
         f'def writer():\n    emit("{_T}")\n\n\n__all__ = ["writer"]\n'
     ),
-    "a writer only imported": (f'from core.x import writer\n\n\ndef writer():\n    emit("{_T}")\n'),
+    "a writer only imported": (f'from core.y import writer\n\n\ndef writer():\n    emit("{_T}")\n'),
+    # A call whose NAME merely contains emit or write is not an event API.
+    "write_log": f'write_log("{_T}")\n',
+    "a file's write": f'f.write("{_T}")\n',
+    "write_text": f'p.write_text("{_T}")\n',
+    "should_emit": f'should_emit("{_T}")\n',
+    "get_emit_count": f'get_emit_count("{_T}")\n',
+    "on_emit": f'bus.on_emit("{_T}", handler)\n',
+    "emit of another type, the name in a keyword": f'emit("other.type", note="{_T}")\n',
+    "a bus no event API is named for": f'bus.publish("{_T}")\nbus.send("{_T}")\n',
+    "a lookalike of the envelope": f'EventEnvelope(event_type="{_T}")\n',
+    "a member of something that is not the enum": (
+        "from mylib import Status\n\nemit(Status.PLANTED_ORPHAN)\nemit(Status['PLANTED_ORPHAN'])\n"
+    ),
+    # A library's function whose name contains emit or write is no more an event API of ours.
+    "a library's emit": f'from pyee import emit as _e\n\n_e("{_T}")\n',
+    "a library's write": f'import os\n\nos.write(1, "{_T}")\n',
+    "a library's emitter object": (f'import logbook\n\nlog = logbook.Logger()\nlog.emit("{_T}")\n'),
+    "a function that picks among several types": (
+        f'def kind(x):\n    if x:\n        return "{_T}"\n    return "other.type"\n\n\n'
+        "emit(kind(1))\n"
+    ),
+    "a dict that is a read filter": f'rows = db.query({{"event_type": "{_T}"}})\n',
+    # Code that cannot execute.
+    "after a return": f'def go():\n    return\n    emit("{_T}")\n\n\ngo()\n',
+    "after a raise": f'def go():\n    raise SystemExit\n    emit("{_T}")\n\n\ngo()\n',
+    "in an if False": f'if False:\n    emit("{_T}")\n',
+    "in an if 0 inside a function": f'def go():\n    if 0:\n        emit("{_T}")\n\n\ngo()\n',
+    "under TYPE_CHECKING": f'if TYPE_CHECKING:\n    emit("{_T}")\n',
+    "in an uncalled lambda": f'f = lambda: emit("{_T}")\n',
+    "in a lambda nothing holds": f'lambda: emit("{_T}")\n',
+    "after a break": f'for i in range(3):\n    break\n    emit("{_T}")\n',
+    # Code that nothing starts.
+    "a writer named main that nothing calls": f'def main():\n    emit("{_T}")\n',
+    "a dunder nothing calls": f'def __getattr__(name):\n    emit("{_T}")\n',
+    "a method of a class with a base, never built": (
+        f'class A(Base):\n    def handle(self):\n        emit("{_T}")\n'
+    ),
+    "a decorated function nothing registers": (
+        f'import functools\n\n\n@functools.lru_cache\ndef cached():\n    emit("{_T}")\n'
+    ),
+    "a wrapper decorator from the standard library, then unused": (
+        f'import functools\n\n\n@functools.lru_cache(maxsize=1)\ndef cached():\n    emit("{_T}")\n'
+    ),
+    "a main block of a module only imported": {
+        "core/x.py": _HEAD + "import core.y\n",
+        "core/y.py": _HEAD + f'if __name__ == "__main__":\n    emit("{_T}")\n',
+    },
+    "a module nothing imports, top level": {
+        "core/x.py": _HEAD,
+        "core/orphan.py": _HEAD + f'emit("{_T}")\n',
+    },
+    "a module nothing imports, if False": {
+        "core/x.py": _HEAD,
+        "core/orphan.py": _HEAD + f'if False:\n    emit("{_T}")\n',
+    },
+    "a module nothing imports, main": {
+        "core/x.py": _HEAD,
+        "core/orphan.py": _HEAD + f'def main():\n    emit("{_T}")\n',
+    },
+    "a module nothing imports, a route": {
+        "core/x.py": _HEAD,
+        "core/orphan.py": (
+            "from fastapi import FastAPI\n"
+            + _HEAD
+            + f'app = FastAPI()\n\n\n@app.post("/x")\ndef h():\n    emit("{_T}")\n'
+        ),
+    },
+    "a module nothing imports, a subclass method": {
+        "core/x.py": _HEAD,
+        "core/orphan.py": _HEAD + f'class A(Base):\n    def handle(self):\n        emit("{_T}")\n',
+    },
+    "a main block of the package of a run module": {
+        "core/__init__.py": _HEAD + f'if __name__ == "__main__":\n    emit("{_T}")\n',
+        "core/x.py": _HEAD,
+    },
+    "a script no workflow runs": {
+        "core/x.py": _HEAD,
+        "scripts/never.py": _HEAD + f'emit("{_T}")\n',
+    },
+    "a script a workflow runs, which is a convenience and not a root": {
+        "core/x.py": _HEAD,
+        "scripts/never.py": _HEAD + f'emit("{_T}")\n',
+        ".github/workflows/ci.yml": "run: python scripts/never.py\n",
+    },
+    "a function the module defines and a variable of the same name": {
+        "core/x.py": _HEAD + "import core.zz\nrecord = 3\nrecord\n",
+        "core/zz.py": _HEAD + f'def record():\n    emit("{_T}")\n',
+    },
 }
 _PY_EVENT_MENTION_PATHS = {
     "in a tests directory": "tests/unit/test_x.py",
@@ -2134,140 +2249,445 @@ _PY_EVENT_MENTION_PATHS = {
     "in the enum declaration": "canonical/events/types_enum.py",
     "in the constants declaration": "core/events/types.py",
 }
+_MAIN = "fn main() { f(); }\n"
 _RUST_EVENT_MENTIONS = {
-    "line comment": f'// emit_and_tick(env, "{_T}")\nfn f() {{}}\n',
-    "doc comment": f'/// emit_and_tick(env, "{_T}")\nfn f() {{}}\n',
-    "block comment": f'/* emit_and_tick(env, "{_T}") */\nfn f() {{}}\n',
-    "text of another string": f'fn f() {{ let s = "emit_and_tick(env, \\"{_T}\\")"; }}\n',
-    "match arm": f'fn f(t: &str) {{ match t {{ "{_T}" => 1, _ => 0 }}; }}\n',
-    "comparison": f'fn f(t: &str) -> bool {{ t == "{_T}" }}\n',
-    "contains": f'fn f(v: &[&str]) -> bool {{ v.contains(&"{_T}") }}\n',
-    "matches!": f'fn f(t: &str) -> bool {{ matches!(t, "{_T}") }}\n',
-    "array of names": f'const TYPES: &[&str] = &["{_T}"];\n',
+    "line comment": f'// emit_and_tick(env, "{_T}")\nfn f() {{}}\n' + _MAIN,
+    "doc comment": f'/// emit_and_tick(env, "{_T}")\nfn f() {{}}\n' + _MAIN,
+    "block comment": f'/* emit_and_tick(env, "{_T}") */\nfn f() {{}}\n' + _MAIN,
+    "text of another string": f'fn f() {{ let s = "emit_and_tick(env, \\"{_T}\\")"; }}\n' + _MAIN,
+    "match arm": f'fn f(t: &str) {{ match t {{ "{_T}" => 1, _ => 0 }}; }}\n' + _MAIN,
+    "comparison": f'fn f(t: &str) -> bool {{ t == "{_T}" }}\n' + _MAIN,
+    "contains": f'fn f(v: &[&str]) -> bool {{ v.contains(&"{_T}") }}\n' + _MAIN,
+    "matches!": f'fn f(t: &str) -> bool {{ matches!(t, "{_T}") }}\n' + _MAIN,
+    "array of names": f'const TYPES: &[&str] = &["{_T}"];\n' + _MAIN,
     "a struct literal named like an emitter": (
-        f'fn f() {{ let e = emit_args {{ kind: "{_T}" }}; }}\n'
+        f'fn f() {{ let e = emit_args {{ kind: "{_T}" }}; }}\n' + _MAIN
     ),
-    "assert": f'fn f(t: &str) {{ assert_eq!(t, "{_T}"); }}\n',
-    "cfg(test) module": f'#[cfg(test)]\nmod t {{\n    fn a() {{ emit_and_tick(env, "{_T}"); }}\n}}\n',
+    "assert": f'fn f(t: &str) {{ assert_eq!(t, "{_T}"); }}\n' + _MAIN,
+    "a struct literal that is not an envelope": (
+        f'fn f() {{ let q = Filter {{ event_type: "{_T}".into() }}; run(q); }}\n' + _MAIN
+    ),
+    "cfg(test) module": (
+        f'#[cfg(test)]\nmod t {{\n    fn a() {{ emit_and_tick(env, "{_T}"); }}\n}}\n' + _MAIN
+    ),
     "cfg(test) module, more attributes": (
         f'#[cfg(test)]\n#[allow(dead_code)]\nmod t {{\n    fn a() {{ emit(env, "{_T}"); }}\n}}\n'
+        + _MAIN
     ),
-    "#[test] function": f'#[test]\nfn a() {{\n    emit_and_tick(env, "{_T}");\n}}\n',
+    "cfg(all(test, ..)) module": (
+        f'#[cfg(all(test, unix))]\nmod t {{\n    pub fn f() {{ emit_and_tick(env, "{_T}"); }}\n}}\n'
+        + _MAIN
+    ),
+    'cfg(feature = "test-support") module': (
+        f'#[cfg(feature = "test-support")]\nmod t {{\n    fn f() {{ emit_and_tick(env, "{_T}"); }}\n}}\n'
+        + _MAIN
+    ),
+    "cfg(any(test, feature)) function": (
+        f'#[cfg(any(test, feature = "test-support"))]\nfn f() {{ emit_and_tick(env, "{_T}"); }}\n'
+        + "fn main() {}\n"
+    ),
+    "#[test] function": f'#[test]\nfn a() {{\n    emit_and_tick(env, "{_T}");\n}}\n' + _MAIN,
+    # A call whose name only contains emit or write is not an emitter.
+    "write_all": f'fn f() {{ out.write_all("{_T}".as_bytes()); }}\n' + _MAIN,
+    "emit_filter": f'fn f() {{ emit_filter(env, "{_T}"); }}\n' + _MAIN,
+    "write!": f'fn f() {{ write!(out, "{_T}"); }}\n' + _MAIN,
+    "a json! literal that is a read": (
+        f'fn f() {{ let q = json!({{"event_type": "{_T}"}}); run(q); }}\n' + _MAIN
+    ),
+    "an emitter name in the wrong position": (
+        f'fn f() {{ emit_and_tick(env, name, "{_T}"); }}\n' + _MAIN
+    ),
+    # Code nothing runs.
+    "a private function nothing calls": f'fn f() {{ emit_and_tick(env, "{_T}"); }}\nfn main() {{}}\n',
+    "a pub function nothing calls": f'pub fn f() {{ emit_and_tick(env, "{_T}"); }}\nfn main() {{}}\n',
+    "a function only a dead function calls": (
+        f'fn g() {{ emit_and_tick(env, "{_T}"); }}\nfn f() {{ g(); }}\nfn main() {{}}\n'
+    ),
+    "a function only a test calls": (
+        f'fn g() {{ emit_and_tick(env, "{_T}"); }}\n#[test]\nfn t() {{ g(); }}\nfn main() {{}}\n'
+    ),
 }
 _RUST_EVENT_MENTION_PATHS = {
     "in a tests directory": "rust/ds-x/tests/a.rs",
     "in a benches directory": "rust/ds-x/benches/a.rs",
     "in an examples directory": "rust/ds-x/examples/a.rs",
 }
+_RUST_EMIT = f'fn f() {{ emit_and_tick(env, "{_T}"); }}\n' + _MAIN
 
 
-def _planted(files: dict[str, str]) -> list[str]:
+def _rust(files: dict[str, str]) -> list[str]:
     return sorted(ep.producers({_T}, _MEMBERS, files))
 
 
 def test_a_mention_of_an_event_type_is_not_a_producer_of_it():
     """The type is in the registry and every file below names it; none of them emits it, so the
-    guard must still call it producerless. This is the DEF-61 guard's hole, form by form."""
+    guard must still call it producerless. This is the DEF-61 and DEF-75 guards' holes, form by form.
+    """
     leaks = []
-    for form, text in _PY_EVENT_MENTIONS.items():
-        if _planted({"core/x.py": text}):
+    for form, body in _PY_EVENT_MENTIONS.items():
+        if _py(body):
             leaks.append(f"python: {form}")
-    emit = f'emit("{_T}")\n'
+    emit = _HEAD + f'emit("{_T}")\n'
     for form, path in _PY_EVENT_MENTION_PATHS.items():
-        if _planted({path: emit}):
+        if _planted({path: emit, "core/x.py": f"import {path[:-3].replace('/', '.')}\n"}):
             leaks.append(f"python: {form}")
     for form, text in _RUST_EVENT_MENTIONS.items():
-        if _planted({"rust/ds-x/src/a.rs": text}):
+        if _rust({"rust/ds-x/src/main.rs": text}):
             leaks.append(f"rust: {form}")
-    rust_emit = f'fn f() {{ emit_and_tick(env, "{_T}"); }}\n'
     for form, path in _RUST_EVENT_MENTION_PATHS.items():
-        if _planted({path: rust_emit}):
+        if _rust({path: _RUST_EMIT}):
             leaks.append(f"rust: {form}")
-    # A module only a #[cfg(test)] declaration pulls in is a test file, whatever its name.
-    out_of_line = {
-        "rust/ds-x/src/lib.rs": "#[cfg(test)]\nmod probe;\n",
-        "rust/ds-x/src/probe.rs": rust_emit,
+    out_of_line = {  # a module only a #[cfg(test)] declaration pulls in is a test file
+        "a file only a #[cfg(test)] mod declaration includes": {
+            "rust/ds-x/src/main.rs": "#[cfg(test)]\nmod probe;\nfn main() { go(); }\n",
+            "rust/ds-x/src/probe.rs": f'pub fn go() {{ emit_and_tick(env, "{_T}"); }}\n',
+        },
+        "a file of a test module that has a #[path]": {
+            "rust/ds-x/src/main.rs": '#[cfg(test)]\n#[path = "elsewhere.rs"]\nmod probe;\nfn main() { go(); }\n',
+            "rust/ds-x/src/elsewhere.rs": f'pub fn go() {{ emit_and_tick(env, "{_T}"); }}\n',
+        },
+        "a dir/mod.rs test module": {
+            "rust/ds-x/src/main.rs": "#[cfg(test)]\nmod probe;\nfn main() { go(); }\n",
+            "rust/ds-x/src/probe/mod.rs": f'pub fn go() {{ emit_and_tick(env, "{_T}"); }}\n',
+        },
+        "a submodule of a test module": {
+            "rust/ds-x/src/main.rs": "#[cfg(test)]\nmod probe;\nfn main() { go(); }\n",
+            "rust/ds-x/src/probe.rs": "mod deep;\n",
+            "rust/ds-x/src/probe/deep.rs": f'pub fn go() {{ emit_and_tick(env, "{_T}"); }}\n',
+        },
+        "a cfg(all(test, ..)) module file": {
+            "rust/ds-x/src/main.rs": "#[cfg(all(test, unix))]\nmod probe;\nfn main() { go(); }\n",
+            "rust/ds-x/src/probe.rs": f'pub fn go() {{ emit_and_tick(env, "{_T}"); }}\n',
+        },
     }
-    if _planted(out_of_line):
-        leaks.append("rust: a file only a #[cfg(test)] mod declaration includes")
+    for form, files in out_of_line.items():
+        if _rust(files):
+            leaks.append(f"rust: {form}")
     assert not leaks, f"counted as a producer though it only mentions the type: {leaks}"
+
+
+_COMMON_NAMES = (
+    "record run get write log send insert create close handle process update add start stop "
+    "apply load build dead emit w"
+).split()
+
+
+@pytest.mark.parametrize("name", _COMMON_NAMES)
+def test_a_dead_writer_with_a_common_name_is_not_a_producer(name):
+    """The DEF-75 guard reached functions by NAME: a dead ``def record`` was live because some
+    reached node mentioned ``record``, a local ``w = 3`` or ``hasattr(o, 'w')`` revived ``def w``.
+    Calls are resolved to the function that defines them, so none of these does."""
+    dead = {"core/zz_dead.py": _HEAD + f'def {name}():\n    emit("{_T}")\n'}
+    mentions = (
+        "import core.zz_dead\n"
+        f"{name} = 3\n"
+        f"hasattr(o, '{name}')\n"
+        f"o.{name}()\n"
+        f"def local():\n    {name} = 1\n    return {name}\n"
+        f"print({name})\n"
+        f"getattr(o, '{name}')\n"
+    )
+    assert _py({"core/x.py": _HEAD + mentions, **dead}) == []
+    # ... and the function that IS called, through its module, still counts.
+    called = _HEAD + f"import core.zz_dead\n\ncore.zz_dead.{name}()\n"
+    assert _py({"core/x.py": called, **dead}) == [_T]
+    imported = _HEAD + f"from core.zz_dead import {name} as _w\n\n_w()\n"
+    assert _py({"core/x.py": imported, **dead}) == [_T]
 
 
 #: Each of these emits the type, so the guard must count it. A guard that refuses everything passes
 #: the test above; this is the other half.
 _PY_EVENT_EMITS = {
     "emit at the top of a module": f'emit("{_T}")\n',
-    "a function main calls": f'def w():\n    emit("{_T}")\n\n\ndef main():\n    w()\n',
+    "a function main calls under the main guard": (
+        f'def w():\n    emit("{_T}")\n\n\ndef main():\n    w()\n\n\n'
+        'if __name__ == "__main__":\n    main()\n'
+    ),
     "a function a route calls": (
+        "from fastapi import FastAPI\n\napp = FastAPI()\n\n\n"
         f'@app.post("/x")\ndef h():\n    w()\n\n\ndef w():\n    emit("{_T}")\n'
     ),
+    "a registered function": {
+        "core/reg.py": "def register(fn):\n    return fn\n",
+        "core/x.py": _HEAD
+        + f'from core.reg import register\n\n\n@register\ndef h():\n    emit("{_T}")\n',
+    },
     "a method called through an attribute": (
         f'class A:\n    def w(self):\n        emit("{_T}")\n\n\nA().w()\n'
     ),
+    "a method on an instance a factory returns": (
+        f'class A:\n    def w(self):\n        emit("{_T}")\n\n\ndef make():\n    return A()\n\n\n'
+        "make().w()\n"
+    ),
+    "an instance a function stores in a global": (
+        f'class A:\n    def w(self):\n        emit("{_T}")\n\n\n_a = None\n\n\ndef init():\n'
+        "    global _a\n    _a = A()\n\n\ndef use():\n    _a.w()\n\n\ninit()\nuse()\n"
+    ),
+    "a method called through self": (
+        f"class A:\n    def go(self):\n        self.helper()\n\n    def helper(self):\n"
+        f'        emit("{_T}")\n\n\nA().go()\n'
+    ),
+    "a method through a stored instance": (
+        f'class A:\n    def w(self):\n        emit("{_T}")\n\n\nclass B:\n    def __init__(self):\n'
+        "        self.a = A()\n\n    def go(self):\n        self.a.w()\n\n\nB().go()\n"
+    ),
+    "a method called on a parameter of a known class": (
+        f'class A:\n    def w(self):\n        emit("{_T}")\n\n\ndef go(a: A):\n    a.w()\n\n\n'
+        "go(A())\n"
+    ),
     "a method of a subclass the framework calls": (
-        f'class A(Base):\n    def handle(self):\n        emit("{_T}")\n'
+        "from http.server import BaseHTTPRequestHandler\n\n\n"
+        f'class A(BaseHTTPRequestHandler):\n    def do_GET(self):\n        emit("{_T}")\n\n\n'
+        "serve(A)\n"
+    ),
+    "an override reached through the base": (
+        f"class Base:\n    def go(self):\n        self.w()\n\n    def w(self):\n        pass\n\n\n"
+        f'class Child(Base):\n    def w(self):\n        emit("{_T}")\n\n\nBase().go()\n'
     ),
     "the event_type of an envelope": f'e = CanonicalEventEnvelope(event_type="{_T}")\n',
     "an enum member's value": "emit(EventType.PLANTED_ORPHAN.value)\n",
     "an enum member's value, as a keyword": (
         "CanonicalEventEnvelope(event_type=EventType.PLANTED_ORPHAN.value)\n"
     ),
+    "an enum member by subscript": 'emit(EventType["PLANTED_ORPHAN"])\n',
+    "an enum member by getattr": 'emit(getattr(EventType, "PLANTED_ORPHAN"))\n',
     "a conditional of types": f'emit("{_T}" if ok else "other.type")\n',
-    "a keyword of an emitting call": f'_try_emit_canonical(event_type="{_T}", payload={{}})\n',
-    "an emitter named for what it does": f'_emit_event(conn, "{_T}", {{}})\n',
+    "a keyword of the emitter": f'emit(event_type="{_T}")\n',
+    "a wrapper that passes a parameter on": (
+        f"def _emit_event(conn, kind, payload):\n    emit(kind)\n\n\n"
+        f'_emit_event(None, "{_T}", {{}})\n'
+    ),
+    "a wrapper's keyword": (
+        f"def _emit_event(conn, kind, payload):\n    emit(kind)\n\n\n"
+        f'_emit_event(None, payload={{}}, kind="{_T}")\n'
+    ),
+    "a wrapper of a wrapper": (
+        f"def inner(kind):\n    emit(kind)\n\n\ndef outer(k):\n    inner(k)\n\n\n"
+        f'outer("{_T}")\n'
+    ),
+    "a wrapper that takes the enum": (
+        "def _try(event_type, payload):\n    emit(event_type.value)\n\n\n"
+        "_try(EventType.PLANTED_ORPHAN, {})\n"
+    ),
+    "a type held in a constant": f'KIND = "{_T}"\n\n\ndef go():\n    emit(KIND)\n\n\ngo()\n',
+    "a type held in a local": f'k = "{_T}"\nemit(k)\n',
+    "a type held in a default": f'def go(kind="{_T}"):\n    emit(kind)\n\n\ngo()\n',
+    "a type held in an imported constant": {
+        "core/consts.py": f'KIND = "{_T}"\n',
+        "core/x.py": _HEAD + "from core.consts import KIND\n\nemit(KIND)\n",
+    },
+    "a type held in a constant of an imported module": {
+        "core/consts.py": f'KIND = "{_T}"\n',
+        "core/x.py": _HEAD + "import core.consts\n\nemit(core.consts.KIND)\n",
+    },
+    "a table subscript": f'TABLE = {{"a": "{_T}"}}\nemit(TABLE["a"])\n',
+    "a table .get": f'TABLE = {{"a": "{_T}"}}\nemit(TABLE.get("a"))\n',
+    "the value a function returns": (f'def kind():\n    return "{_T}"\n\n\nemit(kind())\n'),
+    "functools.partial of an emitter": (
+        f'import functools\n\nfn = functools.partial(emit, "{_T}")\nfn()\n'
+    ),
+    "a dict written by the spool writer": (
+        f'ev = {{"event_type": "{_T}", "payload": {{}}}}\n_spool.write_event(ev)\n'
+    ),
     "a dict held in a name and written": (
         f'ev = {{"event_type": "{_T}", "payload": {{}}}}\n_write_to_dual_canonical(ev)\n'
+    ),
+    "a dict returned by a builder": (
+        f'def build():\n    return {{"event_type": "{_T}"}}\n\n\n_write_to_dual_canonical(build())\n'
+    ),
+    "a dict(event_type=...) call": f'_write_to_dual_canonical(dict(event_type="{_T}"))\n',
+    "a dict key set afterwards": (
+        f'ev = {{}}\nev["event_type"] = "{_T}"\n_write_to_dual_canonical(ev)\n'
+    ),
+    "a dict whose type is a parameter": (
+        f'def send_it(kind):\n    _write_to_dual_canonical({{"event_type": kind}})\n\n\n'
+        f'send_it("{_T}")\n'
     ),
     "an insert into an events table": (
         f"conn.execute(\"INSERT INTO security_events (event_kind) VALUES ('{_T}')\")\n"
     ),
-    "a function reached through a renamed import": (
-        f"from core.w import writer as _w\n\n\ndef main():\n    _w()\n\n\n"
-        f'def writer():\n    emit("{_T}")\n'
+    "an insert that binds the type with a placeholder": (
+        f'conn.execute("INSERT INTO events (event_type) VALUES (?)", ("{_T}",))\n'
     ),
-    "a function reached through getattr": (
-        f'getattr(m, "writer")()\n\n\ndef writer():\n    emit("{_T}")\n'
+    "an insert that binds a list": (
+        f'rows = ["{_T}"]\nconn.executemany("INSERT INTO events (event_type) VALUES (?)", rows)\n'
     ),
+    "a function reached through a module attribute": {
+        "core/w.py": _HEAD + f'def writer():\n    emit("{_T}")\n',
+        "core/x.py": "import core.w\n\ncore.w.writer()\n",
+    },
+    "a function reached through a from-import of a module": {
+        "core/w.py": _HEAD + f'def writer():\n    emit("{_T}")\n',
+        "core/x.py": "from core import w\n\nw.writer()\n",
+    },
+    "a function reached through a renamed module": {
+        "core/w.py": _HEAD + f'def writer():\n    emit("{_T}")\n',
+        "core/x.py": "import core.w as cw\n\ncw.writer()\n",
+    },
+    "a function reached through a renamed import": {
+        "core/w.py": _HEAD + f'def writer():\n    emit("{_T}")\n',
+        "core/x.py": "from core.w import writer as _w\n\n\ndef main():\n    _w()\n\n\nmain()\n",
+    },
+    "a function reached through a re-export": {
+        "core/w.py": _HEAD + f'def writer():\n    emit("{_T}")\n',
+        "core/pkg/__init__.py": "from core.w import writer\n",
+        "core/x.py": "from core.pkg import writer\n\nwriter()\n",
+    },
+    "a function reached through a relative import": {
+        "core/w.py": _HEAD + f'def writer():\n    emit("{_T}")\n',
+        "core/x.py": "from .w import writer\n\nwriter()\n",
+    },
+    "a function reached through getattr on a module": {
+        "core/w.py": _HEAD + f'def writer():\n    emit("{_T}")\n',
+        "core/x.py": 'import core.w as m\n\ngetattr(m, "writer")()\n',
+    },
+    "a function imported inside a function": {
+        "core/w.py": _HEAD + f'def writer():\n    emit("{_T}")\n',
+        "core/x.py": "def go():\n    from core.w import writer\n\n    writer()\n\n\ngo()\n",
+    },
+    "a function passed as a value": (
+        f'def writer():\n    emit("{_T}")\n\n\nparser.set_defaults(func=writer)\n'
+    ),
+    "a lambda that is called": f'(lambda: emit("{_T}"))()\n',
+    "a lambda that is passed on": f'run_later(lambda: emit("{_T}"))\n',
+    "a nested function that is called": (
+        f'def go():\n    def inner():\n        emit("{_T}")\n\n    inner()\n\n\ngo()\n'
+    ),
+    "a module a run module imports": {
+        "core/y.py": _HEAD + f'emit("{_T}")\n',
+        "core/x.py": "import core.y\n",
+    },
+    "a module a package init imports": {
+        "core/pkg/__init__.py": _HEAD + f'emit("{_T}")\n',
+        "core/pkg/m.py": "",
+        "core/x.py": "import core.pkg.m\n",
+    },
+    "a module launched with -m by a run module": {
+        "core/y.py": _HEAD + f'if __name__ == "__main__":\n    emit("{_T}")\n',
+        "core/x.py": 'import subprocess, sys\n\nsubprocess.run([sys.executable, "-m", "core.y"])\n',
+    },
+    "a module imported with importlib": {
+        "core/y.py": _HEAD + f'emit("{_T}")\n',
+        "core/x.py": 'import importlib\n\nimportlib.import_module("core.y")\n',
+    },
 }
 _RUST_EVENT_EMITS = {
-    "emit_and_tick": f'fn f() {{ emit_and_tick(env, "{_T}", &id); }}\n',
-    "emit::envelope": f'fn f() {{ let e = emit::envelope(env, "{_T}", json!({{}})); }}\n',
-    "an event_type entry": f'fn f() {{ let s = ("event_type", "{_T}"); }}\n',
+    "emit_and_tick": _RUST_EMIT,
+    "emit::envelope": f'fn f() {{ let e = emit::envelope(env, "{_T}", json!({{}})); }}\n' + _MAIN,
+    "emit_sdlc": f'fn f() {{ emit_sdlc(env, "{_T}", payload, &[], at); }}\n' + _MAIN,
+    "token_envelope": f'fn f() {{ token_envelope(env, "{_T}", tok); }}\n' + _MAIN,
+    "an Envelope struct literal": (
+        f'fn f() {{ let e = Envelope {{ event_type: "{_T}".into(), n: 1 }}; }}\n' + _MAIN
+    ),
+    "an Envelope struct literal, String::from": (
+        f'fn f() {{ let e = CanonicalEnvelope {{ event_type: String::from("{_T}") }}; }}\n' + _MAIN
+    ),
+    "an event_type pair inside an emitter call": (
+        f'fn f() {{ emit_event(env, "other", json!({{"event_type": "{_T}"}})); }}\n' + _MAIN
+    ),
+    "a function main calls": (
+        f'fn g() {{ emit_and_tick(env, "{_T}"); }}\nfn f() {{ g(); }}\n' + _MAIN
+    ),
+    "a method called through self": (
+        f'impl A {{ fn g(&self) {{ emit_and_tick(env, "{_T}"); }}\n'
+        "fn f(&self) { self.g(); } }\nfn main() { A.f(); }\n"
+    ),
+    "a trait method": (
+        f'impl Run for A {{ fn go(&self) {{ emit_and_tick(env, "{_T}"); }} }}\nfn main() {{}}\n'
+    ),
+    "a function carrying an entry attribute": (
+        f'#[tokio::main]\nasync fn run() {{ emit_and_tick(env, "{_T}"); }}\n'
+    ),
+    "a function a const initialiser calls": (
+        f'fn g() -> u8 {{ emit_and_tick(env, "{_T}"); 1 }}\nconst X: u8 = g();\nfn main() {{}}\n'
+    ),
     "after a cfg(test) module has closed": (
         f'#[cfg(test)]\nmod t {{\n    fn a() {{}}\n}}\n\nfn f() {{ emit_and_tick(env, "{_T}"); }}\n'
+        + _MAIN
     ),
     "after an attribute that is not a test": (
-        f'#[derive(Clone)]\nstruct S;\n\nfn f() {{ emit_and_tick(env, "{_T}"); }}\n'
+        f'#[derive(Clone)]\nstruct S;\n\nfn f() {{ emit_and_tick(env, "{_T}"); }}\n' + _MAIN
+    ),
+    "a cfg(any(test, unix)) function": (
+        f'#[cfg(any(test, unix))]\nfn f() {{ emit_and_tick(env, "{_T}"); }}\n' + _MAIN
+    ),
+    "a cfg(not(test)) function": (
+        f'#[cfg(not(test))]\nfn f() {{ emit_and_tick(env, "{_T}"); }}\n' + _MAIN
+    ),
+    'a cfg(feature = "other") module': (
+        f'#[cfg(feature = "other")]\nmod t {{\n    pub fn f() {{ emit_and_tick(env, "{_T}"); }}\n}}\n'
+        "fn main() { t::f(); }\n"
     ),
 }
 
 
 def test_an_emit_is_a_producer_in_every_form_it_takes():
     missed = []
-    for form, text in _PY_EVENT_EMITS.items():
-        if _planted({"core/x.py": text}) != [_T]:
+    for form, body in _PY_EVENT_EMITS.items():
+        if _py(body) != [_T]:
             missed.append(f"python: {form}")
     for form, text in _RUST_EVENT_EMITS.items():
-        if _planted({"rust/ds-x/src/a.rs": text}) != [_T]:
+        if _rust({"rust/ds-x/src/main.rs": text}) != [_T]:
             missed.append(f"rust: {form}")
     # A console script names a function no code calls.
     scripts = {
         "pyproject.toml": '[project.scripts]\nds = "core.x:go"\n',
-        "core/x.py": f'def go():\n    emit("{_T}")\n',
+        "core/x.py": _HEAD + f'def go():\n    emit("{_T}")\n',
     }
-    if _planted(scripts) != [_T]:
+    if _planted(scripts, roots=()) != [_T]:
         missed.append("python: a function a console script names")
+    scripts["pyproject.toml"] = '[project.scripts]\nds = "core.x:Cli.go"\n'
+    scripts["core/x.py"] = _HEAD + f'class Cli:\n    def go(self):\n        emit("{_T}")\n'
+    if _planted(scripts, roots=()) != [_T]:
+        missed.append("python: a method a console script names")
+    # A module a CI workflow, a policy or a git hook starts, by -m or by path.
+    for runner in (
+        ".github/workflows/ci.yml",
+        "canonical/policies/pre-push.yaml",
+        "Makefile",
+        "hooks/git/pre-push",
+    ):
+        for command in ("python -m core.x", "py core/x.py"):
+            started = {
+                "core/x.py": _HEAD + f'if __name__ == "__main__":\n    emit("{_T}")\n',
+                runner: f"run: {command}\n",
+            }
+            if runner.startswith("hooks/"):  # a hook's command, in json
+                started["hooks/hooks.json"] = '{"hooks": [{"command": "%s"}]}' % command
+            if _planted(started, roots=()) != [_T]:
+                missed.append(f"python: a main block run by `{command}` in {runner}")
+    # The programs the inventory gate names, present in the tree.
+    for module in (*pi.USER_ENTRY_ROOTS, *pi.TOOLING_ENTRY_ROOTS):
+        path = module.replace(".", "/") + ".py"
+        files = {path: _HEAD + f'if __name__ == "__main__":\n    emit("{_T}")\n'}
+        if _planted(files, roots=()) != [_T]:
+            missed.append(f"python: the entry program {module}")
     assert not missed, f"emits the type and was not counted: {missed}"
 
 
 def test_a_producer_says_where_it_is():
-    found = ep.producers({_T}, _MEMBERS, {"core/x.py": f'\n\nemit("{_T}")\n'})
-    assert found == {_T: {"core/x.py:3"}}
-    found = ep.producers({_T}, _MEMBERS, {"rust/ds-x/src/a.rs": f'fn f() {{ emit(env, "{_T}"); }}'})
-    assert found == {_T: {"rust/ds-x/src/a.rs"}}
+    found = ep.producers(
+        {_T},
+        _MEMBERS,
+        {"core/emit.py": _EMIT_SRC, "core/x.py": _HEAD + f'\n\nemit("{_T}")\n'},
+        extra_roots=_RUN,
+    )
+    assert found == {_T: {"core/x.py:8"}}
+    found = ep.producers({_T}, _MEMBERS, {"rust/ds-x/src/main.rs": _RUST_EMIT})
+    assert found == {_T: {"rust/ds-x/src/main.rs"}}
 
 
-_VERDICT_FILES = {"core/emit.py": f'emit("{_T}")\n'}
+def test_a_type_stays_a_producer_when_one_of_two_emitters_is_dead():
+    """A live emit and a dead one of the same type: the live one is the producer, the dead one is not
+    named."""
+    files = {
+        "core/emit.py": _EMIT_SRC,
+        "core/x.py": _HEAD + f'emit("{_T}")\n\n\ndef dead():\n    emit("{_T}")\n',
+    }
+    assert ep.producers({_T}, _MEMBERS, files, extra_roots=_RUN) == {_T: {"core/x.py:6"}}
+
+
+_VERDICT_FILES = {"core/emit.py": _EMIT_SRC, "core/x.py": _HEAD + f'emit("{_T}")\n'}
 
 
 def _verdict(**changes):
@@ -2284,40 +2704,63 @@ def _verdict(**changes):
 
 
 def test_the_verdict_names_each_way_the_registry_and_the_source_disagree():
-    assert _verdict() == []
+    files = {**_VERDICT_FILES, "pyproject.toml": '[project.scripts]\nds = "core.x:go"\n'}
+    assert _verdict(files=files) == []
     reason = "a reason long enough to say something about the type"
     orphan = "planted.second.orphan"
 
     # A registered type nothing emits, and no row for it.
-    unexplained = _verdict(registered={_T, orphan})
+    unexplained = _verdict(files=files, registered={_T, orphan})
     assert len(unexplained) == 1 and "no producer and no reason" in unexplained[0]
     assert orphan in unexplained[0]
     # ... with the row, it passes.
-    assert _verdict(registered={_T, orphan}, producerless={orphan: reason}) == []
+    assert _verdict(files=files, registered={_T, orphan}, producerless={orphan: reason}) == []
 
     # A row for a type that is produced (the row is stale), and a row for an unregistered type.
-    produced = _verdict(producerless={_T: reason})
+    produced = _verdict(files=files, producerless={_T: reason})
     assert len(produced) == 1 and "now produced" in produced[0]
-    unregistered = _verdict(producerless={orphan: reason})
+    unregistered = _verdict(files=files, producerless={orphan: reason})
     assert len(unregistered) == 1 and "no longer registered" in unregistered[0]
 
     # A row whose reason says nothing.
-    empty = _verdict(registered={_T, orphan}, producerless={orphan: "todo"})
+    empty = _verdict(files=files, registered={_T, orphan}, producerless={orphan: "todo"})
     assert len(empty) == 1 and "says nothing" in empty[0]
 
     # A retired type that is registered again.
-    again = _verdict(retired=(_T,))
+    again = _verdict(files=files, retired=(_T,))
     assert len(again) == 1 and "registered again" in again[0]
 
 
+def test_a_reason_of_exactly_the_minimum_says_something_and_one_less_says_nothing():
+    """The producerless rows and the declared rows share one boundary (they once differed by one)."""
+    just_enough = "x" * ep.MIN_REASON
+    too_short = "x" * (ep.MIN_REASON - 1)
+    assert ep.MIN_REASON == 40
+    assert not ep.says_nothing(just_enough) and ep.says_nothing(too_short)
+    assert ep.says_nothing(" " * 80), "padding is not a reason"
+    files = {**_VERDICT_FILES, "pyproject.toml": '[project.scripts]\nds = "core.x:go"\n'}
+    orphan = "planted.second.orphan"
+    base = {"files": files, "registered": {_T, orphan}}
+    assert _verdict(**base, producerless={orphan: just_enough}) == []
+    assert "says nothing" in "".join(_verdict(**base, producerless={orphan: too_short}))
+
+
 _DECLARED_FILES = {
-    "core/w.py": 'TABLE = {"in_review": "planted.orphan.type"}\n\n\n'
-    'def advance(to):\n    emit(TABLE[to])\n\n\ndef main():\n    advance("in_review")\n',
+    "core/emit.py": _EMIT_SRC,
+    "core/w.py": _HEAD + 'TABLE = {"in_review": "planted.orphan.type"}\n\n\n'
+    'def advance(to):\n    emit(f"{TABLE[to]}")\n\n\n'
+    'if __name__ == "__main__":\n    advance("in_review")\n',
+    ".github/workflows/ci.yml": "run: python -m core.w\n",
 }
-_DECLARATION = (_T, ("core/w.py", "TABLE", "advance emits TABLE[to]; the table spells the name"))
+_DECLARATION = (
+    _T,
+    ("core/w.py", "TABLE", "advance emits the name through an f-string; the table spells it"),
+)
 
 
 def test_a_dynamic_producer_is_declared_with_the_symbol_that_holds_the_type():
+    """An f-string type has no literal at the sink, so the guard cannot read it: a declaration names
+    the table that holds it, and is checked against the code."""
     kwargs = {"files": _DECLARED_FILES, "registered": {_T}, "members": _MEMBERS}
     declared = dict([_DECLARATION])
     # Without the declaration the type is producerless: nothing spells it at an emit call.
@@ -2327,9 +2770,8 @@ def test_a_dynamic_producer_is_declared_with_the_symbol_that_holds_the_type():
     def broken(**changes):
         path, symbol, reason = _DECLARATION[1]
         row = {"path": path, "symbol": symbol, "reason": reason}
-        row.update(changes)
         files = changes.pop("files", None) or _DECLARED_FILES
-        row.pop("files", None)
+        row.update(changes)
         return _verdict(
             **{**kwargs, "files": files},
             declared={_T: (row["path"], row["symbol"], row["reason"])},
@@ -2337,16 +2779,142 @@ def test_a_dynamic_producer_is_declared_with_the_symbol_that_holds_the_type():
 
     assert "has no function or table named GONE" in "".join(broken(symbol="GONE"))
     assert "is not a tracked production file" in "".join(broken(path="core/absent.py"))
-    unheld = {"core/w.py": 'TABLE = {"in_review": "other.type"}\n\n\ndef main():\n    TABLE\n'}
+    unheld = {
+        **_DECLARED_FILES,
+        "core/w.py": _DECLARED_FILES["core/w.py"].replace(_T, "other.type"),
+    }
     assert "holding" in "".join(broken(files=unheld))
-    unused = {"core/w.py": _DECLARED_FILES["core/w.py"].replace('advance("in_review")', "pass")}
+    unused = {
+        **_DECLARED_FILES,
+        "core/w.py": _DECLARED_FILES["core/w.py"].replace('emit(f"{TABLE[to]}")', "pass"),
+    }
     assert "nothing reachable uses TABLE" in "".join(broken(files=unused))
     assert "the reason says nothing" in "".join(broken(reason="because"))
-    direct = {"core/w.py": _DECLARED_FILES["core/w.py"], "core/d.py": f'emit("{_T}")\n'}
+    assert broken(reason="x" * ep.MIN_REASON) == []
+    assert "the reason says nothing" in "".join(broken(reason="x" * (ep.MIN_REASON - 1)))
+    direct = {**_DECLARED_FILES, "core/d.py": _HEAD + f'emit("{_T}")\n'}
+    direct[".github/workflows/ci.yml"] = "run: python -m core.w && python -m core.d\n"
     assert "has a direct producer" in "".join(broken(files=direct))
     assert "is not a tracked production file" in "".join(
         broken(path="docs/w.py", files={"docs/w.py": _DECLARED_FILES["core/w.py"]})
     )
+
+
+def test_a_declared_type_that_gained_a_rust_producer_is_flagged_stale():
+    """The Rust producers are part of "has a direct producer": a type declared for its Python table
+    that a Rust emitter now writes literally no longer needs the declaration."""
+    files = {**_DECLARED_FILES, "rust/ds-x/src/main.rs": _RUST_EMIT}
+    problems = _verdict(
+        files=files, registered={_T}, members=_MEMBERS, declared=dict([_DECLARATION])
+    )
+    assert any("has a direct producer rust/ds-x/src/main.rs" in p for p in problems), problems
+    # A Rust emit that nothing runs is not a producer, so the declaration stands.
+    dead = {
+        **_DECLARED_FILES,
+        "rust/ds-x/src/main.rs": f'fn f() {{ emit_and_tick(env, "{_T}"); }}\nfn main() {{}}\n',
+    }
+    assert (
+        _verdict(files=dead, registered={_T}, members=_MEMBERS, declared=dict([_DECLARATION])) == []
+    )
+
+
+def test_a_cfg_test_use_is_not_a_test_module_declaration():
+    """A semicolon-terminated test item that is not ``mod x;`` (a ``use``) must not name a file as
+    test-only: ``probe.rs`` is a real module here and its emit is a producer."""
+    files = {
+        "rust/ds-x/src/main.rs": "#[cfg(test)]\nuse crate::probe;\nmod probe;\nfn main() { go(); }\n",
+        "rust/ds-x/src/probe.rs": f'pub fn go() {{ emit_and_tick(env, "{_T}"); }}\n',
+    }
+    assert _rust(files) == [_T]
+    declared_test = {
+        "rust/ds-x/src/main.rs": "#[cfg(test)]\nmod probe;\nfn main() { go(); }\n",
+        "rust/ds-x/src/probe.rs": f'pub fn go() {{ emit_and_tick(env, "{_T}"); }}\n',
+    }
+    assert _rust(declared_test) == []
+
+
+def test_a_test_module_file_does_not_hide_a_same_named_file_in_another_directory():
+    """The old scan dropped every file whose STEM equalled a test module's stem anywhere in the crate.
+    The module a ``mod x;`` names is one path, resolved against the declaring file."""
+    files = {
+        "rust/ds-x/src/main.rs": "#[cfg(test)]\nmod probe;\nmod other;\nfn main() { go(); }\n",
+        "rust/ds-x/src/probe.rs": "pub fn nothing() {}\n",
+        "rust/ds-x/src/other/mod.rs": "mod probe;\n",
+        "rust/ds-x/src/other/probe.rs": f'pub fn go() {{ emit_and_tick(env, "{_T}"); }}\n',
+    }
+    assert _rust(files) == [_T]
+
+
+def test_the_event_apis_the_guard_reads_are_defined_in_the_tree():
+    """EVENT_SINKS and EMITTERS_RS name real definitions, with the type where the table says. A
+    renamed emitter would otherwise leave a table that matches nothing, and every type it wrote
+    would read as producerless (loud) or, worse, a new emitter would be missing from it."""
+    files = _tracked_event_sources()
+    program = epy.Program(files, set(), {})
+    missing = []
+    for qualified, sink in epy.EVENT_SINKS.items():
+        module = max(
+            (m for m in program.mods if qualified.startswith(m + ".")), key=len, default=None
+        )
+        if module is None:
+            missing.append(f"{qualified}: no module")
+            continue
+        key = f"{module}:{qualified[len(module) + 1:]}"
+        node = program.nodes.get(key)
+        if node is None:
+            missing.append(f"{qualified}: no definition")
+        elif node.kind == "function":
+            params = node.params[1:] if node.cls else node.params
+            ok = (sink.arg is None or (sink.arg < len(params))) and all(
+                kw in node.params or kw in {a.arg for a in node.ast_node.args.kwonlyargs}
+                for kw in sink.kw
+            )
+            if not ok:
+                missing.append(f"{qualified}: parameters {node.params} do not match {sink}")
+        elif node.kind == "class":
+            fields = {
+                s.target.id
+                for s in node.ast_node.body
+                if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name)
+            }
+            if not set(sink.kw) <= fields:
+                missing.append(f"{qualified}: fields {sorted(fields)} do not match {sink}")
+    assert not missing, missing
+    for name, position in ep.EMITTERS_RS.items():
+        defined = []
+        for path, text in files.items():
+            if path.endswith(".rs") and ep.is_production(path):
+                tokens = ep._rust_without_tests(ep._rust_tokens(text)).tokens
+                for i, tok in enumerate(tokens[:-2]):
+                    if tok == ("id", "fn") and tokens[i + 1] == ("id", name):
+                        params, depth, top = [], 0, []
+                        for t in tokens[i + 3 :]:
+                            depth += t == ("p", "(")
+                            depth -= t == ("p", ")")
+                            if depth < 0:
+                                break
+                            if depth == 0 and t == ("p", ","):
+                                params.append(top)
+                                top = []
+                            elif depth == 0 and t[0] == "id":
+                                top.append(t[1])
+                        params.append(top)
+                        defined.append(params[position][0] if len(params) > position else None)
+        assert defined, f"{name} is not a function the Rust tree defines"
+        assert set(defined) == {"event_type"}, f"{name}: position {position} holds {defined}"
+
+
+def test_no_tracked_sql_file_inserts_a_registered_event_type():
+    """The guard reads code, and a ``.sql`` file is data: an INSERT of an event type in one would be a
+    producer it cannot see (migrations run once, by the migration runner, not as an emit site). None
+    does; if one starts to, this fails and the type is declared or the file is read."""
+    registered = _registered_event_types()
+    found = []
+    for path in (p for p in _git_ls("*.sql") if ep.is_production(p)):
+        for statement in re.split(r";\s*\n", _read(path)):
+            if epy._SQL_INSERT.search(statement):
+                found += [(path, t) for t in registered if f"'{t}'" in statement]
+    assert not found, found
 
 
 def test_the_declared_dynamic_producers_name_symbols_the_tree_still_has():
@@ -2866,3 +3434,62 @@ def test_the_policy_names_the_repo_and_meta_locations_and_its_guardrails():
     ):
         assert ref in policy
         assert (REPO / ref).is_file()
+
+
+#: Modules that already keep a ``logger`` nothing in them uses. The set only shrinks: a module
+#: that stops being listed here because its logger is gone or used fails the second assertion
+#: until the entry is removed, and a new one fails the first.
+_UNUSED_LOGGER_ALREADY = frozenset(
+    {
+        "core/eval/matcher.py",
+        "core/expansion/disambiguation.py",
+        "core/projections/framework_shared.py",
+    }
+)
+
+
+def unused_loggers(source: str) -> list[str]:
+    """Module-level ``name = logging.getLogger(...)`` whose name nothing in the module reads."""
+    tree = ast.parse(source)
+    made = {
+        target.id
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.value, ast.Call)
+        and ast.unparse(node.value.func) in ("logging.getLogger", "getLogger")
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    read = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    return sorted(made - read)
+
+
+def test_a_logger_nothing_reads_is_found():
+    """DEF-78 left ``import logging`` and ``logger`` in core/findings/model.py after the only code
+    that logged was removed. flake8 cannot see it (the assignment uses the import), so a module
+    that keeps a logger it never reads is dead code that only this check finds."""
+    dead = "import logging\nlogger = logging.getLogger(__name__)\n\ndef f():\n    return 1\n"
+    used = dead.replace("return 1", "logger.info('x')")
+    from_import = "from logging import getLogger\nlog = getLogger(__name__)\n"
+    assert unused_loggers(dead) == ["logger"]
+    assert unused_loggers(used) == []
+    assert unused_loggers(from_import) == ["log"]
+
+
+def test_no_shipped_module_keeps_a_logger_it_never_reads():
+    found = set()
+    for path in _git_ls("*.py"):
+        if path.startswith(("tests/", "canonical/python-removal/")) or "/tests/" in path:
+            continue
+        try:
+            source = (REPO / path).read_text(encoding="utf-8", errors="replace")
+            if unused_loggers(source):
+                found.add(path)
+        except (SyntaxError, ValueError, OSError):
+            continue
+    assert (
+        found <= _UNUSED_LOGGER_ALREADY
+    ), f"a module keeps a logger it never reads: {sorted(found - _UNUSED_LOGGER_ALREADY)}"
+    assert (
+        found >= _UNUSED_LOGGER_ALREADY
+    ), f"remove from _UNUSED_LOGGER_ALREADY: {sorted(_UNUSED_LOGGER_ALREADY - found)}"

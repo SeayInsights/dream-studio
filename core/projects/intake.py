@@ -1,10 +1,12 @@
 """Brownfield project intake pipeline.
 
-Implements the four steps that precede security scanning:
+Implements the three steps that precede security scanning:
   1. register_project_for_intake() — register + marker + UUID
   2. detect_and_persist_stack()    — run stack detector, write to business_projects
   3. create_security_scan_run()    — mint scan_id, determine if baseline
-  4. persist_security_findings()   — write findings to findings
+
+Nothing here writes a finding: findings are read from security_events by
+core/findings/collect.py.
 
 And the execution dispatch:
   5. run_read_only_security_scan() — invoke ds-security:review audit safely
@@ -322,98 +324,6 @@ def _collect_tool_versions() -> dict[str, str]:
         except Exception:
             versions[tool_name] = "not_available"
     return versions
-
-
-def persist_security_findings(
-    scan_id: str,
-    project_id: str,
-    findings: list[dict[str, Any]],
-) -> int:
-    """Write security findings to findings table, keyed to project UUID.
-
-    Each finding dict must have at minimum:
-      rule_id, severity, description
-    Optional: file_path, start_line, end_line, category, recommendation,
-              code_excerpt (used for finding_hash), enclosing_symbol
-
-    Computes finding_hash = structural identity hash for each finding.
-    The hash enables exact-match delta computation across scans without LLM.
-
-    Returns count of findings written.
-    """
-    if not findings:
-        _complete_scan_run(scan_id, findings_count=0)
-        return 0
-
-    db_path = _require_db()
-    written = 0
-    severity_counts: dict[str, int] = {}
-
-    # findings table retired in migration 112 (WO-Y). Write to security_events spine.
-    from core.findings.mutations import record_finding as _record_finding
-
-    for f in findings:
-        severity = str(f.get("severity", "medium")).lower()
-        severity_counts[severity] = severity_counts.get(severity, 0) + 1
-
-        rule_id = f.get("rule_id") or ""
-        file_path = f.get("file_path") or ""
-
-        try:
-            _record_finding(
-                project_id=project_id,
-                work_order_id=None,
-                severity=severity,
-                title=str(f.get("description", "")),
-                body=f.get("recommendation"),
-                file_path=file_path or None,
-                line_number=f.get("start_line"),
-                scanner_type=None,
-                cwe_id=None,
-                owasp_category=None,
-                cve_id=None,
-                vuln_class=rule_id or f.get("category") or None,
-                exploitability=None,
-                correlation_id=scan_id,
-                db_path=db_path,
-            )
-            written += 1
-        except Exception:
-            pass
-
-    _complete_scan_run(scan_id, findings_count=written, severity_counts=severity_counts)
-    return written
-
-
-def _complete_scan_run(
-    scan_id: str,
-    findings_count: int = 0,
-    severity_counts: dict[str, int] | None = None,
-) -> None:
-    sc = severity_counts or {}
-    db_path = _require_db()
-    with _connect(db_path) as conn:
-        conn.execute(
-            """UPDATE scan_runs
-               SET status = 'completed',
-                   findings_count = ?,
-                   critical_count = ?,
-                   high_count = ?,
-                   medium_count = ?,
-                   low_count = ?,
-                   completed_at = ?
-               WHERE scan_id = ?""",
-            (
-                findings_count,
-                sc.get("critical", 0),
-                sc.get("high", 0),
-                sc.get("medium", 0),
-                sc.get("low", 0),
-                _now(),
-                scan_id,
-            ),
-        )
-        conn.commit()
 
 
 # ── Scan scope: exclude private artifacts ─────────────────────────────────────

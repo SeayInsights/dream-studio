@@ -1,32 +1,22 @@
 """security_events stores a finding's confidence, coverage and limitations (migration 161).
 
-The read model already carried the three honesty fields (test_finding_honesty_fields.py)
-but nothing could store them, so every authority-backed finding read as unknown. These
-tests pin the storage half: the migration, the writers, and the collector, with the one
-rule that matters stated three ways -- NULL is unknown, never high or complete, and a
-value the vocabulary does not recognise is stored as NULL, never as a certain one.
+The read model carries the three honesty fields (test_finding_honesty_fields.py). These
+tests pin the storage half that exists: the migration and the collector that reads the
+columns, with the one rule that matters -- NULL is unknown, never high or complete. Nothing
+in this repository writes a finding row, so there is no writer to test here.
 """
 
 from __future__ import annotations
 
-import json
 import re
 import sqlite3
-import warnings
 from pathlib import Path
-from unittest.mock import patch
 
 import pytest
 
-from core.config.sqlite_bootstrap import bootstrap_database, run_migrations
+from core.config.sqlite_bootstrap import run_migrations
 from core.findings.collect import from_security_events
-from core.findings.model import (
-    CONFIDENCE_VALUES,
-    COVERAGE_VALUES,
-    decode_limitations,
-    encode_honesty,
-)
-from core.findings.mutations import record_finding
+from core.findings.model import CONFIDENCE_VALUES, COVERAGE_VALUES, decode_limitations
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS = REPO_ROOT / "core" / "event_store" / "migrations"
@@ -37,31 +27,6 @@ COLUMNS = ("confidence", "coverage", "limitations")
 
 def _columns(conn: sqlite3.Connection) -> set[str]:
     return {r[1] for r in conn.execute("PRAGMA table_info(security_events)")}
-
-
-@pytest.fixture
-def db(tmp_path: Path) -> Path:
-    path = tmp_path / "state" / "studio.db"  # where `ds render` looks under a home
-    bootstrap_database(path)
-    return path
-
-
-@pytest.fixture(autouse=True)
-def _no_real_spool():
-    """record_finding emits an observability event; never let a test write a real spool."""
-    with patch("emitters.shared.spool_writer.write_envelopes") as write:
-        yield write
-
-
-def _row(db: Path, finding_id: str) -> sqlite3.Row:
-    conn = sqlite3.connect(db)
-    conn.row_factory = sqlite3.Row
-    try:
-        return conn.execute(
-            "SELECT * FROM security_events WHERE event_id = ?", (finding_id,)
-        ).fetchone()
-    finally:
-        conn.close()
 
 
 # ---------------------------------------------------------------------------
@@ -150,25 +115,7 @@ def test_the_rollback_drops_exactly_the_three_columns_and_no_row():
     conn.close()
 
 
-# ---------------------------------------------------------------------------
-# Encoding: one vocabulary, the read model's
-# ---------------------------------------------------------------------------
-
-
-def test_encode_stores_recognised_values_and_null_for_the_rest():
-    assert encode_honesty("High", "partial", ["a", " ", "b"]) == {
-        "confidence": "high",
-        "coverage": "partial",
-        "limitations": '["a", "b"]',
-    }
-    unknown = {"confidence": None, "coverage": None, "limitations": None}
-    assert encode_honesty() == unknown
-    assert encode_honesty("certain", "all", 42) == unknown
-    assert encode_honesty("unknown", "unknown", "") == unknown
-
-
-def test_encode_keeps_none_recorded_distinct_from_not_recorded():
-    assert encode_honesty(limitations=[])["limitations"] == "[]"
+def test_none_recorded_is_distinct_from_not_recorded():
     assert decode_limitations("[]") == ()
     assert decode_limitations(None) is None
 
@@ -176,60 +123,6 @@ def test_encode_keeps_none_recorded_distinct_from_not_recorded():
 @pytest.mark.parametrize("stored", ["not json", "{}", '"a string"', "3", b"\xff"])
 def test_decode_limitations_of_garbage_is_not_recorded(stored):
     assert decode_limitations(stored) is None
-
-
-# ---------------------------------------------------------------------------
-# record_finding -> row -> collector
-# ---------------------------------------------------------------------------
-
-
-def test_record_finding_round_trips_through_the_row_and_the_collector(db: Path):
-    fid = record_finding(
-        severity="high",
-        title="SQL injection",
-        confidence="medium",
-        coverage="partial",
-        limitations=["no taint analysis", "tests dir skipped"],
-        db_path=db,
-    )
-    row = _row(db, fid)
-    assert (row["confidence"], row["coverage"]) == ("medium", "partial")
-    assert json.loads(row["limitations"]) == ["no taint analysis", "tests dir skipped"]
-
-    (finding,) = from_security_events(db)
-    assert finding.confidence == "medium"
-    assert finding.coverage == "partial"
-    assert finding.limitations == ("no taint analysis", "tests dir skipped")
-
-
-def test_record_finding_without_the_fields_stores_null_and_reads_unknown(db: Path):
-    fid = record_finding(severity="high", title="bare", db_path=db)
-    row = _row(db, fid)
-    assert (row["confidence"], row["coverage"], row["limitations"]) == (None, None, None)
-    (finding,) = from_security_events(db)
-    assert (finding.confidence, finding.coverage, finding.limitations) == (
-        "unknown",
-        "unknown",
-        None,
-    )
-
-
-def test_an_empty_limitations_list_is_recorded_as_none_exist(db: Path):
-    record_finding(severity="low", title="clean scan", limitations=[], db_path=db)
-    (finding,) = from_security_events(db)
-    assert finding.limitations == ()
-
-
-@pytest.mark.parametrize("bad", ["certain", "HIGHEST", "", 3])
-def test_invalid_values_are_stored_as_unknown_never_as_certain(db: Path, bad):
-    fid = record_finding(
-        severity="high", title="junk", confidence=bad, coverage=bad, limitations=bad, db_path=db
-    )
-    row = _row(db, fid)
-    assert row["confidence"] is None and row["coverage"] is None
-    (finding,) = from_security_events(db)
-    assert (finding.confidence, finding.coverage) == ("unknown", "unknown")
-    assert finding.coverage != "complete" and finding.confidence != "high"
 
 
 def test_the_collector_reads_a_database_without_the_columns(tmp_path: Path):
@@ -264,49 +157,6 @@ def test_the_collector_treats_a_corrupt_limitations_cell_as_not_recorded(tmp_pat
     conn.close()
     (f,) = from_security_events(path)
     assert (f.confidence, f.coverage, f.limitations) == ("unknown", "unknown", None)
-
-
-@pytest.fixture
-def pre161(tmp_path: Path) -> Path:
-    """A database at the previous schema: what a live authority is until 161 is released."""
-    path = tmp_path / "pre161.db"
-    conn = sqlite3.connect(path)
-    run_migrations(conn, target_version=160)
-    conn.commit()
-    conn.close()
-    return path
-
-
-def test_record_finding_on_a_database_without_the_columns_still_records_it(pre161: Path, caplog):
-    """The migration is unreleased, so a live authority may not have it. The finding is
-    recorded without the fields, the loss is logged, and it reads unknown."""
-    with caplog.at_level("WARNING"):
-        fid = record_finding(severity="high", title="t", coverage="partial", db_path=pre161)
-    assert _row(pre161, fid)["title"] == "t"
-    assert any("migration 161" in r.getMessage() for r in caplog.records)
-    (f,) = from_security_events(pre161)
-    assert f.coverage == "unknown"
-
-    caplog.clear()
-    record_finding(severity="low", title="plain", db_path=pre161)
-    assert not caplog.records, "nothing supplied, nothing to report"
-
-
-def test_a_warning_escalated_to_an_error_cannot_lose_a_finding(pre161: Path):
-    """-W error / filterwarnings=error must not turn "the columns are missing" into "the
-    finding is missing". Row read back by SQL."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        fid = record_finding(severity="high", title="kept", coverage="partial", db_path=pre161)
-    conn = sqlite3.connect(pre161)
-    ids = {r[0] for r in conn.execute("SELECT event_id FROM security_events")}
-    conn.close()
-    assert fid in ids
-
-
-# ---------------------------------------------------------------------------
-# `ds render findings --json`
-# ---------------------------------------------------------------------------
 
 
 # ---------------------------------------------------------------------------
@@ -394,153 +244,3 @@ def test_the_collector_reads_a_blob_limitations_cell(tmp_path):
     conn.close()
     (f,) = from_security_events(path)
     assert f.limitations == ()
-
-
-def test_a_lone_surrogate_in_a_limitation_does_not_lose_the_finding(db: Path):
-    """json.dumps(ensure_ascii=False) would hand SQLite a lone surrogate, which cannot be
-    encoded to UTF-8, so the INSERT raised and the finding was lost."""
-    bad = "scanner output \ud800 truncated"
-    fid = record_finding(severity="high", title="t", limitations=[bad, "ok"], db_path=db)
-    row = _row(db, fid)
-    assert row is not None, "the finding was lost"
-    # Either it round-trips exactly or it degrades to NULL: never raises, never garbage.
-    stored = row["limitations"]
-    assert stored is None or bad in json.loads(stored)
-
-
-# ---------------------------------------------------------------------------
-# A hostile value never loses the finding
-# ---------------------------------------------------------------------------
-
-
-class _RaisingStr:
-    def __str__(self):
-        raise RuntimeError("boom")
-
-
-class _RaisingEq:
-    def __eq__(self, other):
-        raise RuntimeError("eq")
-
-    __hash__ = None
-
-
-class _RaisingHash:
-    def __hash__(self):
-        raise RuntimeError("hash")
-
-
-class _BadLen(list):
-    def __len__(self):
-        raise RuntimeError("len")
-
-
-class _BadIter(list):
-    def __iter__(self):
-        raise RuntimeError("iter")
-
-
-class _OddStr(str):
-    """A str subclass that lies: equal to everything, strips to an int."""
-
-    def __eq__(self, other):
-        return True
-
-    __hash__ = str.__hash__
-
-    def strip(self, *a):
-        return 5
-
-    def lower(self):
-        raise RuntimeError("lower")
-
-
-class _LyingStr(str):
-    """Content "bogus", but it hands itself back from str()/strip()/lower() and claims to be
-    "high" in a membership test, so a normaliser that trusts `in` would store "bogus"."""
-
-    def __str__(self):
-        return self
-
-    def strip(self, *a):
-        return self
-
-    def lower(self):
-        return self
-
-    def __eq__(self, other):
-        return other == "high" or other == "complete"
-
-    __hash__ = str.__hash__
-
-
-class _IntStripStr(str):
-    """Truthy, str-typed, but strips to an int: a non-string would reach the array."""
-
-    def strip(self, *a):
-        return 5
-
-
-class _StrReturnsIntStrip:
-    def __str__(self):
-        return _IntStripStr("x")
-
-
-def _recursive():
-    items: list = []
-    items.append(items)
-    return items
-
-
-def _hostile_values():
-    return {
-        "raising __str__ item": [_RaisingStr()],
-        "raising __str__ bare": _RaisingStr(),
-        "raising __eq__ item": [_RaisingEq()],
-        "raising __hash__ item": [_RaisingHash()],
-        "raising __len__": _BadLen(["a"]),
-        "raising __iter__": _BadIter(["a"]),
-        "huge list": ["limit"] * 200_000,
-        "huge string": "x" * 5_000_000,
-        "recursive list": _recursive(),
-        "odd str subclass": _OddStr("high"),
-        "odd str subclass item": [_OddStr("a")],
-        "lying str subclass": _LyingStr("bogus"),
-        "item that strips to an int": [_StrReturnsIntStrip()],
-    }
-
-
-def _assert_row_is_well_formed(row) -> None:
-    """Whatever came in, the stored cells are NULL or a valid value, never garbage."""
-    assert row["confidence"] in (None, *CONFIDENCE_VALUES)
-    assert row["coverage"] in (None, *COVERAGE_VALUES)
-    if row["limitations"] is not None:
-        stored = json.loads(row["limitations"])
-        assert isinstance(stored, list) and all(isinstance(i, str) for i in stored)
-
-
-@pytest.mark.parametrize("name", sorted(_hostile_values()))
-def test_a_hostile_value_does_not_lose_the_finding(db: Path, name):
-    hostile = _hostile_values()[name]
-    fid = record_finding(
-        severity="high",
-        title=name,
-        confidence=hostile,
-        coverage=hostile,
-        limitations=hostile,
-        db_path=db,
-    )
-    row = _row(db, fid)
-    assert row is not None, f"{name}: the finding was lost"
-    _assert_row_is_well_formed(row)
-
-
-def test_a_failed_encoding_degrades_to_unknown_and_says_so_in_the_log(db: Path, caplog):
-    with caplog.at_level("WARNING"):
-        fid = record_finding(
-            severity="high", title="t", coverage="partial", limitations=[_RaisingStr()], db_path=db
-        )
-    row = _row(db, fid)
-    assert (row["confidence"], row["coverage"], row["limitations"]) == (None, None, None)
-    assert any("could not be encoded" in r.getMessage() for r in caplog.records)
-    assert not any("boom" in r.getMessage() for r in caplog.records), "the value is not echoed"
