@@ -1497,25 +1497,25 @@
     }
   },
   {
-    "command": "python C:\\Users\\x\\.claude\\hooks\\run.py\\ Stop",
+    "command": "python D:\\work\\x\\.claude\\hooks\\run.py\\ Stop",
     "windows": true,
     "studio": false,
     "why": "a trailing backslash on a Windows host",
-    "claude_dir": "C:\\Users\\x\\.claude"
+    "claude_dir": "D:\\work\\x\\.claude"
   },
   {
-    "command": "python C:\\Users\\x\\.claude\\hooks\\run.py/. Stop",
+    "command": "python D:\\work\\x\\.claude\\hooks\\run.py/. Stop",
     "windows": true,
     "studio": false,
     "why": "a trailing slash and dot on a Windows host",
-    "claude_dir": "C:\\Users\\x\\.claude"
+    "claude_dir": "D:\\work\\x\\.claude"
   },
   {
-    "command": "python C:\\Users\\x\\.claude\\hooks\\run.py Stop",
+    "command": "python D:\\work\\x\\.claude\\hooks\\run.py Stop",
     "windows": true,
     "studio": true,
     "why": "the same path without the trailing separator is gone and Studio's",
-    "claude_dir": "C:\\Users\\x\\.claude"
+    "claude_dir": "D:\\work\\x\\.claude"
   },
   {
     "command": "python /x/emitters/claude_code/run.py/ Stop",
