@@ -55,14 +55,14 @@ Generic public docs should use portable paths. Absolute Windows paths belong onl
 
 ## Work Order Records
 
-A Work Order has no directory of files. The Dream Studio authority holds its state, keyed by the Work Order id:
+A Work Order has no directory of files. Its state is held by the Dream Studio authority, keyed by the Work Order id, and its long-form security documents are kept beside it in a docstore:
 
-| Record | Where the authority holds it |
+| Record | Where it is held |
 | --- | --- |
 | Work Order and its tasks | The `business_work_orders` and `business_tasks` projections, rebuilt from events. |
 | Ceremony artifacts: operator decisions, decision requests, escalations, reports, evals, the review verdict, context and the change-impact affirmation | Rows of `business_work_order_artifacts`, keyed by Work Order id, `kind` and `instance_key`. The accepted kinds are `core.work_orders.artifacts.VALID_KINDS`. |
 | Security findings | `finding.recorded` events on the `security_events` spine. |
-| Security review report, evidence, accepted-risk and release-gate documents | The `files.db` docstore, written with `ds files write --work-order <work-order-id>` under the logical names `security/review_report.yaml`, `security/evidence/<evidence-id>.yaml`, `security/accepted_risks/<risk-id>.yaml` and `security/release_gate.yaml`. |
+| Security review report, evidence, accepted-risk and release-gate documents | The `files.db` docstore: a non-authority store, no event or gate decision reads from it, keyed by the Work Order id as a soft reference. They are written with `ds files write --work-order <work-order-id>` under the logical names `security/review_report.yaml`, `security/evidence/<evidence-id>.yaml`, `security/accepted_risks/<risk-id>.yaml` and `security/release_gate.yaml`. |
 
 The docstore names are logical names, not paths on disk.
 
@@ -86,13 +86,13 @@ Reports and Handoff Packets are Markdown source artifacts unless another contrac
 
 ## Evidence, Approval, Security, And Projection Locations
 
-| Artifact family | Where it lives | Format authority |
+| Artifact family | Where it is held | Format authority |
 | --- | --- | --- |
 | Approval or operator decision | `business_work_order_artifacts`, kind `operator_decision`. | JSON strict machine/operator gate. |
 | Operator decision request | `business_work_order_artifacts`, kind `decision_request`. | JSON strict machine/operator gate. |
 | General evidence | `business_work_order_artifacts`, kinds `report` and `eval`. | Structured text for operator-facing evidence, JSON for strict machine evidence, Markdown for narrative evidence. |
 | Security finding | `finding.recorded` event on the `security_events` spine. | Event payload. |
-| Security review report, evidence, accepted risk, release gate | `files.db` docstore, written with `ds files write --work-order <work-order-id>`. | YAML structured security source. |
+| Security review report, evidence, accepted risk, release gate | `files.db` docstore (non-authority), written with `ds files write --work-order <work-order-id>`. | YAML structured security source. |
 | Projection output | Derived from the authority on demand; no per-Work-Order copy is stored. | JSON projection record by default. |
 
 ## What Belongs In Git

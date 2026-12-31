@@ -188,24 +188,26 @@ domain_contracts:
     source_refs:
       - business_work_order_artifacts rows of kind operator_decision
     derived_fields:
-      - approved_files
-      - approved_actions
-      - forbidden_actions
-      - approval_scope
+      - reason_kind
+      - granted_by
+      - granted_at
+      - expires_at
+      - state
     stale_when:
-      - Approved file list does not match dirty or staged files.
+      - The grant has expired or been spent.
     stop_gate_implications:
-      - Mutation outside approved scope routes to hard_stop.
+      - An act that needs a grant and has no live one routes to hard_stop.
   operator_decision:
     source_authority: operator_decision_artifact
     authority_role: decision_authority
     source_refs:
       - business_work_order_artifacts rows of kind decision_request and operator_decision
     derived_fields:
-      - decision_id
-      - selected_option
-      - rationale
-      - effective_scope
+      - grant_id
+      - reason_kind
+      - reason
+      - granted_by
+      - granted_at
     stale_when:
       - Decision artifact conflicts with current PRD or stage gate.
     stop_gate_implications:
