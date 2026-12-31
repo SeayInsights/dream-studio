@@ -406,6 +406,16 @@ def consume(
     try:
         subject = _subject(act, gates, reason, reason_kind)
         moment = _now(now)
+        # The transcript of a harness-prompt answer can be tens of MB: it is read and checked BEFORE
+        # the write lock is taken (the lock would stall every other writer for the read), and the
+        # record is compared byte for byte under the lock, so only the answer that was checked is
+        # spent.
+        with _connect(db_path) as conn:
+            seen = _read(conn, work_order_id, challenge_id)
+        checked = seen[0] if seen else None
+        unproved = None
+        if seen and seen[1].get("state") == "answered":
+            unproved = transcript_refusal(seen[1])
         with _connect(db_path) as conn:
             conn.execute("BEGIN IMMEDIATE")
             found = _read(conn, work_order_id, challenge_id)
@@ -433,9 +443,10 @@ def consume(
                         "error": f"the answer was for {key} {record.get(key)!r}, but this act"
                         f" is for {wanted!r}",
                     }
-            unproved = transcript_refusal(record)
             if unproved:
                 return {"ok": False, "error": unproved}
+            if raw != checked:
+                return {"ok": False, "error": "the answer changed while it was checked; retry"}
             record.update(state="used", used_at=moment.isoformat())
             landed = conn.execute(
                 "UPDATE business_work_order_artifacts SET content = ?, updated_at = ?"

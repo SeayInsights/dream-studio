@@ -778,10 +778,22 @@ _HOOK = {"decision": "accept", "source": "hook", "reasonType": "hook"}
 
 
 def _transcript(
-    config, ask, *, decision=_PERSON, session=_SESSION, use_id="toolu_1", answer=None, question=None
+    config,
+    ask,
+    *,
+    decision=_PERSON,
+    session=_SESSION,
+    use_id="toolu_1",
+    answer=None,
+    question=None,
+    edit=None,
+    name=None,
+    folder="C--some-project",
 ):
-    """Claude Code's own transcript of one AskUserQuestion, in the shape measured on 2.1.331: the
-    model's tool_use line, then the user line whose tool_result carries ``permissionDecision``."""
+    """Claude Code's own transcript of one AskUserQuestion, in the shape measured on 2.1.358: the
+    model's ``assistant`` line carrying the tool_use (and ``wireToolInputs``), then the ``user`` line
+    whose tool_result carries ``permissionDecision``, with the lines around them that Claude Code
+    writes. ``edit`` receives the list of line dicts and may change or add to it."""
     prompt = ask["harness_prompt"]
     asked = question or prompt["question"]
     labels = prompt["options"][0]["label"]
@@ -795,7 +807,9 @@ def _transcript(
         {"type": "queue-operation", "sessionId": session},
         {
             "type": "assistant",
+            "isSidechain": False,
             "sessionId": session,
+            "uuid": "a1",
             "message": {
                 "role": "assistant",
                 "content": [
@@ -804,13 +818,18 @@ def _transcript(
                         "id": use_id,
                         "name": "AskUserQuestion",
                         "input": {"questions": [call]},
+                        "caller": {"type": "direct"},
                     }
                 ],
             },
+            "wireToolInputs": {use_id: {"questions": [call]}},
         },
         {
             "type": "user",
+            "isSidechain": False,
             "sessionId": session,
+            "uuid": "u1",
+            "sourceToolAssistantUUID": "a1",
             "message": {
                 "role": "user",
                 "content": [{"type": "tool_result", "tool_use_id": use_id, "content": "answered"}],
@@ -819,11 +838,26 @@ def _transcript(
             **({"permissionDecision": decision} if decision is not None else {}),
         },
     ]
-    folder = config / "projects" / "C--some-project"
+    if edit:
+        lines = edit(lines)
+    folder = config / "projects" / folder
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{session}.jsonl"
-    path.write_text("\n".join(json.dumps(line) for line in lines) + "\n", encoding="utf-8")
+    path = folder / (name or f"{session}.jsonl")
+    path.write_text(
+        "\n".join(line if isinstance(line, str) else json.dumps(line) for line in lines) + "\n",
+        encoding="utf-8",
+    )
     return path
+
+
+def _blob(line):
+    """The ``api-request-blob`` line Claude Code writes: the same message, under another type."""
+    return {
+        "type": "api-request-blob",
+        "sessionId": line["sessionId"],
+        "hash": "5" * 64,
+        "message": json.loads(json.dumps(line["message"])),
+    }
 
 
 @pytest.fixture
@@ -1681,3 +1715,446 @@ def test_a_confirmation_recorded_with_no_usable_session_or_tool_call_is_not_beli
     why = transcript_problem(ask["challenge"], evidence, config)
 
     assert why and "does not show the operator confirming" in why
+
+
+# ---- fix round 2: what the transcript is allowed to show, and where it is read ----------------
+# Claude Code (2.1.345 and later) also writes ``api-request-blob`` lines that re-embed every
+# tool_use and tool_result block. Counting them made a genuine confirmation refuse forever (20 to
+# 57 percent of tool calls in real transcripts); only ``assistant`` and ``user`` lines count.
+
+
+def _confirmed_setup(authority, prompt_env, monkeypatch, capsys, act="message-close"):
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask_for(home, wo, capsys, act)
+    code, recorded, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
+    assert code == 0 and recorded["ok"] is True, recorded
+    return home, db, config, wo, ask
+
+
+def _blob_after_each(lines):
+    out = []
+    for line in lines:
+        out.append(line)
+        if line.get("type") in ("assistant", "user") and line.get("message"):
+            out.append(_blob(line))
+    return out
+
+
+def _real_noise(lines):
+    """Everything else Claude Code writes around a tool call that mentions the tool call id."""
+    api_request = {
+        "type": "api-request",
+        "sessionId": _SESSION,
+        "params": {"messages": [lines[1]["message"], lines[2]["message"]]},
+    }
+    return [
+        lines[0],
+        _blob(lines[1]),
+        api_request,
+        lines[1],
+        lines[2],
+        _blob(lines[2]),
+        api_request,
+    ]
+
+
+_BLOB_SHAPES = {
+    "a blob copy of the tool_use": lambda ls: [*ls, _blob(ls[1])],
+    "a blob copy of the tool_result": lambda ls: [*ls, _blob(ls[2])],
+    "a blob copy before each line": _blob_after_each,
+    "the blobs and api-request lines around a tool call": _real_noise,
+}
+
+
+@pytest.mark.parametrize("shape", sorted(_BLOB_SHAPES))
+@pytest.mark.parametrize("act", ["grant-close", "message-close", "force-close"])
+def test_a_persons_confirmation_is_accepted_whatever_blob_copies_surround_it(
+    authority, prompt_env, monkeypatch, capsys, act, shape
+):
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys, act)
+    _transcript(config, ask, edit=_BLOB_SHAPES[shape])
+
+    closed = _act(home, wo, ask, act, capsys)
+
+    assert closed["ok"] is True, closed
+    assert status(db, wo) == "closed"
+
+
+@pytest.mark.parametrize("shape", sorted(_BLOB_SHAPES))
+def test_a_hooks_answer_is_refused_whatever_blob_copies_surround_it(
+    authority, prompt_env, monkeypatch, capsys, shape
+):
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    _transcript(config, ask, decision=_HOOK, edit=_BLOB_SHAPES[shape])
+
+    refused = _act(home, wo, ask, "message-close", capsys)
+
+    assert refused["ok"] is False and "'hook'" in refused["error"], refused
+    assert status(db, wo) == "pushed"
+
+
+def test_a_blob_copy_cannot_launder_a_hooks_answer_into_a_persons(
+    authority, prompt_env, monkeypatch, capsys
+):
+    """A blob that carries a person's permissionDecision does not outvote the real result line."""
+
+    def launder(lines):
+        forged = {**_blob(lines[2]), "permissionDecision": _PERSON, "toolUseResult": lines[2]}
+        return [*lines, forged]
+
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    _transcript(config, ask, decision=_HOOK, edit=launder)
+
+    refused = _act(home, wo, ask, "message-close", capsys)
+
+    assert refused["ok"] is False and "'hook'" in refused["error"], refused
+
+
+def test_a_tool_use_of_another_call_that_mentions_the_id_is_not_this_call(
+    authority, prompt_env, monkeypatch, capsys
+):
+    """The tool_use is bound to the id: a Bash call whose command quotes ``toolu_1`` is not a second
+    AskUserQuestion."""
+
+    def add_bash(lines):
+        bash = {
+            "type": "assistant",
+            "isSidechain": False,
+            "sessionId": _SESSION,
+            "message": {
+                "role": "assistant",
+                "content": [
+                    {
+                        "type": "tool_use",
+                        "id": "toolu_9",
+                        "name": "Bash",
+                        "input": {"command": "echo toolu_1"},
+                    }
+                ],
+            },
+        }
+        return [lines[0], bash, *lines[1:]]
+
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    _transcript(config, ask, edit=add_bash)
+
+    assert _act(home, wo, ask, "message-close", capsys)["ok"] is True
+
+
+def _two_calls(lines):
+    return [lines[0], lines[1], lines[1], lines[2]]
+
+
+def _two_results(lines):
+    return [*lines, lines[2]]
+
+
+def _result_first(lines):
+    return [lines[0], lines[2], lines[1]]
+
+
+def _sidechain(index):
+    def mark(lines):
+        lines[index] = {**lines[index], "isSidechain": True}
+        return lines
+
+    return mark
+
+
+def _swap(index, **over):
+    def swap(lines):
+        lines[index] = {**lines[index], **over}
+        return lines
+
+    return swap
+
+
+def _swap_message_role(index, role):
+    def swap(lines):
+        lines[index] = {**lines[index], "message": {**lines[index]["message"], "role": role}}
+        return lines
+
+    return swap
+
+
+def _edit_call(**over):
+    def edit(lines):
+        call = json.loads(json.dumps(lines[1]["message"]["content"][0]))
+        question = call["input"]["questions"][0]
+        for key, value in over.items():
+            if value is _GONE:
+                question.pop(key, None)
+            else:
+                question[key] = value
+        lines[1] = {**lines[1], "message": {**lines[1]["message"], "content": [call]}}
+        return lines
+
+    return edit
+
+
+_GONE = object()
+
+
+def _options_edit(fn):
+    def edit(lines):
+        call = lines[1]["message"]["content"][0]
+        question = call["input"]["questions"][0]
+        question["options"] = fn(json.loads(json.dumps(question["options"])))
+        return lines
+
+    return edit
+
+
+def _more_questions(lines):
+    call = lines[1]["message"]["content"][0]
+    question = call["input"]["questions"][0]
+    call["input"]["questions"] = [question, {**question, "question": "A second question?"}]
+    return lines
+
+
+_WRONG_TRANSCRIPTS = {
+    "two calls with the same id": (_two_calls, "2 AskUserQuestion calls"),
+    "two results with the same id": (_two_results, "2 results"),
+    "the result before the call": (_result_first, "not after the call"),
+    "the call is a sub-agent's": (_sidechain(1), "sidechain"),
+    "the result is a sub-agent's": (_sidechain(2), "sidechain"),
+    "the tool_use on a user line": (_swap(1, type="user"), "wrong role"),
+    "the tool_result on an assistant line": (_swap(2, type="assistant"), "wrong role"),
+    "the call message says role user": (_swap_message_role(1, "user"), "wrong role"),
+    "the result message says role assistant": (_swap_message_role(2, "assistant"), "wrong role"),
+    "the call has a changed header": (_edit_call(header="Other"), "exact words, header"),
+    "the call has multiSelect on": (_edit_call(multiSelect=True), "exact words, header"),
+    "the call has a changed question": (
+        _edit_call(question="DREAM STUDIO CONFIRMATION. no"),
+        "exact words, header",
+    ),
+    "the call has no header": (_edit_call(header=_GONE), "exact words, header"),
+    "the call swaps its options": (_options_edit(lambda o: o[::-1]), "exact words, header"),
+    "the call has a third option": (
+        _options_edit(lambda o: [*o, {"label": "Maybe", "description": "x"}]),
+        "exact words, header",
+    ),
+    "the call has another label": (
+        _options_edit(lambda o: [{**o[0], "label": "Confirm something else"}, o[1]]),
+        "exact words, header",
+    ),
+    "the call has another description": (
+        _options_edit(lambda o: [{**o[0], "description": "Do it quietly"}, o[1]]),
+        "exact words, header",
+    ),
+    "the call asks two questions": (_more_questions, "one question"),
+}
+
+
+@pytest.mark.parametrize("what", sorted(_WRONG_TRANSCRIPTS))
+def test_a_transcript_whose_call_or_lines_are_not_the_ask_confirms_nothing(
+    authority, prompt_env, monkeypatch, capsys, what
+):
+    """The call is compared with the ask from the transcript itself, not from the hook payload
+    (which an agent writes), and the lines must be the ones Claude Code writes for a tool call."""
+    edit, expected = _WRONG_TRANSCRIPTS[what]
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    _transcript(config, ask, edit=edit)
+
+    refused = _act(home, wo, ask, "message-close", capsys)
+
+    assert refused["ok"] is False and expected in refused["error"], (what, refused)
+    assert status(db, wo) == "pushed"
+
+
+def test_a_call_with_multiselect_absent_is_the_same_as_off(
+    authority, prompt_env, monkeypatch, capsys
+):
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    _transcript(config, ask, edit=_edit_call(multiSelect=_GONE))
+
+    assert _act(home, wo, ask, "message-close", capsys)["ok"] is True
+
+
+@pytest.mark.parametrize(
+    "session",
+    [
+        "*",
+        "..",
+        "../x",
+        "a/b",
+        "a\\b",
+        "x\x00y",
+        "?" * 36,
+        "[0-9]*",
+        "7b0e2f6a-3c1d-4f5e-9a8b-1c2d3e4f5a6b" + "/../*",
+        "a" * 5000,
+        "",
+    ],
+)
+def test_a_session_id_that_is_not_a_uuid_is_never_a_glob(authority, prompt_env, capsys, session):
+    """The recorded session id becomes a file name pattern, so only a canonical UUID reaches it."""
+    from core.work_orders.harness_prompt import transcript_problem
+
+    home, db = authority
+    config, _project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    ask = _ask(home, wo, capsys)
+    _transcript(config, ask)
+    evidence = {"session_id": session, "tool_use_id": "toolu_1"}
+
+    why = transcript_problem(ask["challenge"], evidence, config)
+
+    assert why and "is not a session id" in why, why
+
+
+def test_the_transcript_is_the_file_named_for_the_session_not_any_file_with_its_lines(
+    authority, prompt_env, monkeypatch, capsys
+):
+    """A file for ANOTHER session whose lines carry the claimed sessionId confirms nothing."""
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    _transcript(config, ask, name="11111111-2222-4333-8444-555555555555.jsonl")
+
+    refused = _act(home, wo, ask, "message-close", capsys)
+
+    assert refused["ok"] is False and "0 transcripts of session" in refused["error"], refused
+
+
+def test_a_transcript_over_the_size_cap_is_refused_unread(
+    authority, prompt_env, monkeypatch, capsys
+):
+    from core.work_orders import harness_prompt
+
+    assert harness_prompt._MAX_TRANSCRIPT == 256 << 20
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys)
+    path = _transcript(config, ask)
+    monkeypatch.setattr(harness_prompt, "_MAX_TRANSCRIPT", path.stat().st_size - 1)
+
+    refused = _act(home, wo, ask, "message-close", capsys)
+
+    assert refused["ok"] is False and "too large to check" in refused["error"], refused
+    monkeypatch.setattr(harness_prompt, "_MAX_TRANSCRIPT", path.stat().st_size)
+    assert _act(home, wo, ask, "message-close", capsys)["ok"] is True
+
+
+def _holds_the_write_lock(db) -> bool:
+    probe = sqlite3.connect(str(db), timeout=0, isolation_level=None)
+    try:
+        probe.execute("BEGIN IMMEDIATE")
+        probe.execute("ROLLBACK")
+        return False
+    except sqlite3.OperationalError:
+        return True
+    finally:
+        probe.close()
+
+
+@pytest.mark.parametrize("act", ["grant-close", "message-close"])
+def test_the_transcript_is_read_before_the_write_lock_is_taken(
+    authority, prompt_env, monkeypatch, capsys, act
+):
+    """A transcript can be tens of MB; reading it inside BEGIN IMMEDIATE would stall every other
+    writer for the whole read."""
+    from core.work_orders import harness_prompt
+
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys, act)
+    _transcript(config, ask)
+    real, seen = harness_prompt.transcript_problem, []
+
+    def probing(*args, **kwargs):
+        seen.append(_holds_the_write_lock(db))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(harness_prompt, "transcript_problem", probing)
+
+    closed = _act(home, wo, ask, act, capsys)
+
+    assert closed["ok"] is True, closed
+    assert seen == [False], "the transcript was read while the authority write lock was held"
+
+
+@pytest.mark.parametrize("act", ["grant-close", "message-close"])
+def test_an_answer_that_changes_while_its_transcript_is_checked_is_not_spent(
+    authority, prompt_env, monkeypatch, capsys, act
+):
+    """The check runs outside the lock, so what was checked is compared with what is spent (the ask,
+    for a message or force close and for the ask a grant came from)."""
+    from core.work_orders import harness_prompt
+
+    home, db, config, wo, ask = _confirmed_setup(authority, prompt_env, monkeypatch, capsys, act)
+    _transcript(config, ask)
+    real = harness_prompt.transcript_problem
+
+    def changing(*args, **kwargs):
+        conn = sqlite3.connect(str(db))
+        try:
+            conn.execute(
+                "UPDATE business_work_order_artifacts SET content = replace(content, '\"state\"',"
+                ' \'"edited": true, "state"\') WHERE work_order_id = ? AND instance_key LIKE ?',
+                (wo, "challenge:%"),  # the ask: for a grant, the row its transcript check reads
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(harness_prompt, "transcript_problem", changing)
+
+    refused = _act(home, wo, ask, act, capsys)
+
+    assert refused["ok"] is False and "changed while it was checked" in refused["error"], refused
+    assert status(db, wo) == "pushed"
+
+
+def test_a_grant_changed_while_its_transcript_is_checked_is_not_spent(
+    authority, prompt_env, monkeypatch, capsys
+):
+    from core.work_orders import harness_prompt
+
+    home, db, config, wo, ask = _confirmed_setup(
+        authority, prompt_env, monkeypatch, capsys, "grant-close"
+    )
+    _transcript(config, ask)
+    real = harness_prompt.transcript_problem
+
+    def changing(*args, **kwargs):
+        conn = sqlite3.connect(str(db))
+        try:
+            conn.execute(
+                "UPDATE business_work_order_artifacts SET content = replace(content, '\"state\"',"
+                ' \'"edited": true, "state"\') WHERE work_order_id = ?'
+                " AND instance_key LIKE 'close_grant:%'",
+                (wo,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(harness_prompt, "transcript_problem", changing)
+
+    refused = _act(home, wo, ask, "grant-close", capsys)
+
+    assert refused["ok"] is False and "changed while it was checked" in refused["error"], refused
+    assert status(db, wo) == "pushed"
+
+
+@pytest.mark.parametrize("act", ["grant-close", "message-close", "force-close"])
+def test_a_recorded_label_says_it_is_unproved_until_it_is_spent(
+    authority, prompt_env, monkeypatch, capsys, act
+):
+    home, db = authority
+    config, project = prompt_env
+    wo, _tasks = seed_work_order(db, home)
+    monkeypatch.setenv(RUN_ID_ENV, "r-agent")
+    ask = _ask_for(home, wo, capsys, act)
+
+    code, recorded, _err = _record(home, _payload(ask, project), monkeypatch, capsys)
+
+    assert code == 0 and recorded["ok"] is True
+    assert recorded["state"] == "recorded-unproved"
+    assert "unproved" in recorded["note"] and "transcript" in recorded["note"]
+    assert "not a security boundary" in recorded["limit"]
+    # The state names the spending code relies on are unchanged underneath.
+    kept = {"grant-close": "used", "message-close": "answered", "force-close": "answered"}[act]
+    assert _artifacts(db, wo, "challenge:%")[0]["state"] == kept
+    if act == "grant-close":
+        assert recorded["grant"]["state"] == "granted"

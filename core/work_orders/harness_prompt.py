@@ -24,21 +24,29 @@ THE OUTCOME IS CHECKED, NOT THE PAYLOAD (review of #1163). A payload piped into
 act. So ``record`` stores only a LABEL (``harness-prompt``) with the session and tool call the
 payload claims, and the act that CONSUMES the confirmation (a close grant, ``close --message``,
 ``close --force``) calls ``transcript_problem``: it finds Claude Code's own transcript for that
-session, derived here from the config root and the session id and never from the payload, and
-requires the model's ``AskUserQuestion`` call with this ask's exact question and options and its
-tool result with ``permissionDecision`` ``accept`` from ``user_temporary`` (a person, or an SDK
-host, made the decision) and the confirm option as the answer. A question answered by a hook has
-``source: hook`` and is refused, whichever hook (plugin, ``--settings``, one that deleted itself)
-answered it. It runs at consume time because the transcript line is not written yet when the
-``PostToolUse`` hook runs (measured). Anything not found, not readable or not matching is a
-refusal that says why.
+session, derived here from the config root and the session id (a glob of
+``projects/*/<session id>.jsonl``; the project folder name is not rebuilt, its drive-letter case
+differs between VS Code and the CLI) and never from the payload, and requires the model's
+``AskUserQuestion`` call (an ``assistant`` line) with this ask's exact question, header, options
+and descriptions, and after it its tool result (a ``user`` line) with ``permissionDecision``
+``accept`` from ``user_temporary`` (a person, or an SDK host, made the decision) and the confirm
+option as the answer. Claude Code also writes ``api-request-blob`` lines that re-embed the same
+blocks; they are copies and never count. A ``PreToolUse`` hook's answer has ``source: hook`` and
+is refused, whatever installed the hook (measured; a ``PermissionRequest`` hook's answer was not
+observed and is refused only because its source is not ``user_temporary``). It runs at consume
+time because the transcript line is not written yet when the ``PostToolUse`` hook runs
+(measured), and before the authority write lock is taken. Anything not found, not readable or not
+matching is a refusal that says why.
 
 WHAT THIS PROVES: Claude Code recorded a person-answered permission decision for this exact
 question. WHAT IT DOES NOT: an agent that can append a line to the transcript file as the same
 user can forge one; an SDK ``canUseTool`` host that answers is recorded as ``user_temporary`` too;
-and a transcript that is absent (a session run without one) means no confirmation. The hook-file
-scan in ``record`` is a second, cheaper check on top. It is a recorded label plus a cross-check,
-not a security boundary.
+and a transcript that is absent (a session run without one) means no confirmation. It does not
+prove the person saw or understood the intended act; an agent that plants the same session id in a
+second project folder makes the lookup refuse (it can block a real confirmation); and a
+hand-written ``Do not`` payload needs no transcript and can kill a pending ask (a nuisance, never a
+confirmation). The hook-file scan in ``record`` is a second, cheaper check on top. It is a
+recorded label plus a cross-check, not a security boundary.
 """
 
 from __future__ import annotations
@@ -64,6 +72,13 @@ LIMIT_NOTE = (
     "This is a recorded label plus a cross-check of Claude Code's own transcript (a person made"
     " the permission decision), not a security boundary: an agent that can write a transcript"
     " line as the same user, or an SDK host that answers for the operator, is not caught."
+)
+#: What ``record`` reports for a confirmation it stored: a label, not yet a proof.
+RECORDED_STATE = "recorded-unproved"
+RECORDED_NOTE = (
+    "Recorded as an unproved label. Nothing here shows a person chose: a payload is text any"
+    " same-user shell can write. The act that spends it (a close grant, close --message,"
+    " close --force) checks Claude Code's own transcript then, and refuses without it."
 )
 _NONCE = re.compile(r"\b[0-9a-f]{32}\b")
 #: A hook payload is a few KB; a transcript of a long session is tens of MB.
@@ -197,19 +212,33 @@ def _transcripts(config_root: Path, session_id: str) -> list[Path]:
     return [p for p in (config_root / "projects").glob(f"*/{session_id}.jsonl") if p.is_file()]
 
 
+def _lines_for(path: Path, use_id: str, limit: int) -> tuple[list[tuple[int, str]], str | None]:
+    """The lines of one transcript that mention a tool call id, with their positions, or why not."""
+    try:
+        if path.stat().st_size > limit:
+            return [], "the transcript is too large to check"
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [], f"the transcript cannot be read ({type(exc).__name__})"
+    return [(n, ln) for n, ln in enumerate(text.splitlines()) if use_id in ln], None
+
+
 def transcript_problem(
-    ask: dict[str, Any], evidence: Any, config_root: Path, *, max_bytes: int = _MAX_TRANSCRIPT
+    ask: dict[str, Any], evidence: Any, config_root: Path, *, max_bytes: int | None = None
 ) -> str | None:
     """Why the harness' own transcript does not show a person confirming this ask, or ``None``.
 
     Run when the confirmation is CONSUMED (a close, a force-close, a message close), because the
     transcript line for a tool result is not written yet when the ``PostToolUse`` hook runs. It
-    requires, for the session and tool call the hook claimed: the model's ``AskUserQuestion`` call
-    carrying this ask's exact question and the two options; and the one tool result for it, whose
-    ``permissionDecision`` is ``accept`` from ``user_temporary`` (a permission decision a person or
-    host made; a hook's is ``source: hook``) and whose answers map the question to the confirm
-    option. Anything it cannot find, read or parse is a refusal. An agent that can append a line to
-    that file as the same user, or an SDK host answering ``canUseTool``, is not caught.
+    requires, for the session and tool call the hook claimed, in one non-sidechain transcript the
+    session owns: the model's ``AskUserQuestion`` call (an ``assistant`` line) carrying this ask's
+    exact question, header, options and descriptions and ``multiSelect`` off; and, after it, the one
+    tool result (a ``user`` line) for it, whose ``permissionDecision`` is ``accept`` from
+    ``user_temporary`` (a permission decision a person or host made; a hook's is ``source: hook``)
+    and whose answers map the question to the confirm option. Only ``assistant`` and ``user`` lines
+    count: Claude Code also writes ``api-request-blob`` lines that re-embed the same blocks. Anything
+    it cannot find, read or parse is a refusal. An agent that can append a line to that file as the
+    same user, or an SDK host answering ``canUseTool``, is not caught.
     """
     why = "the harness' own transcript does not show the operator confirming this ask: "
     if not isinstance(evidence, dict):
@@ -228,43 +257,73 @@ def transcript_problem(
             " (none is written for a session run without a transcript; the line for the answer"
             " can also be a moment behind, so retry before concluding it is absent)"
         )
-    try:
-        if found[0].stat().st_size > max_bytes:
-            return why + "the transcript is too large to check"
-        lines = found[0].read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError) as exc:
-        return why + f"the transcript cannot be read ({type(exc).__name__})"
-    asked: list[dict[str, Any]] = []
-    results: list[dict[str, Any]] = []
-    for line in lines:
-        if use_id not in line:
-            continue
+    lines, unread = _lines_for(
+        found[0], use_id, _MAX_TRANSCRIPT if max_bytes is None else max_bytes
+    )
+    if unread:
+        return why + unread
+    calls: list[tuple[int, dict[str, Any], dict[str, Any]]] = []
+    results: list[tuple[int, dict[str, Any], dict[str, Any]]] = []
+    misplaced = sidechain = 0
+    for number, line in lines:
         try:
             entry = json.loads(line)
         except (ValueError, RecursionError):
             continue
-        content = (entry.get("message") or {}).get("content") if isinstance(entry, dict) else None
+        # Only the two lines Claude Code writes for a tool call count; its api-request-blob and
+        # api-request lines re-embed the same blocks and are copies, not events.
+        kind = entry.get("type") if isinstance(entry, dict) else None
+        if kind not in ("assistant", "user"):
+            continue
+        message = entry.get("message")
+        role = message.get("role") if isinstance(message, dict) else None
+        content = message.get("content") if isinstance(message, dict) else None
         for block in content if isinstance(content, list) else []:
             if not isinstance(block, dict):
                 continue
-            if block.get("type") == "tool_use" and block.get("id") == use_id:
-                asked.append(block)
-            if block.get("type") == "tool_result" and block.get("tool_use_id") == use_id:
-                results.append({**entry, "_block": block})
-    if len(asked) != 1 or len(results) != 1:
+            is_call = block.get("type") == "tool_use" and block.get("id") == use_id
+            is_result = block.get("type") == "tool_result" and block.get("tool_use_id") == use_id
+            if not (is_call or is_result):
+                continue
+            sidechain += entry.get("isSidechain") is True
+            home = ("assistant", calls) if is_call else ("user", results)
+            if kind == home[0] and role == home[0]:
+                home[1].append((number, entry, block))
+            else:
+                misplaced += 1
+    if sidechain:
+        return why + f"tool call {use_id} is in a sidechain (a sub-agent's), not the operator's"
+    if misplaced:
+        return why + f"tool call {use_id} appears on a line of the wrong role"
+    if len(calls) != 1 or len(results) != 1:
         return why + (
-            f"{len(asked)} AskUserQuestion calls and {len(results)} results carry tool call"
+            f"{len(calls)} AskUserQuestion calls and {len(results)} results carry tool call"
             f" {use_id} (one of each is needed)"
         )
-    call, result = asked[0], results[0]
+    (call_at, _, call), (result_at, result, result_block) = calls[0], results[0]
+    if call_at >= result_at:
+        return why + f"the result of tool call {use_id} is not after the call"
     questions = (call.get("input") or {}).get("questions")
     first = questions[0] if isinstance(questions, list) and len(questions) == 1 else None
     if call.get("name") != TOOL or not isinstance(first, dict):
         return why + f"tool call {use_id} is not one {TOOL} call with one question"
-    wanted = [confirm_label(ask), DECLINE_LABEL]
-    labels = [o.get("label") for o in first.get("options") or [] if isinstance(o, dict)]
-    if " ".join(str(first.get("question")).split()) != question_text(ask) or labels != wanted:
-        return why + "the question the model asked is not this ask's exact words and options"
+    wanted = prompt_for(ask)
+    options = [
+        {"label": o.get("label"), "description": o.get("description")}
+        for o in first.get("options") or []
+        if isinstance(o, dict)
+    ]
+    if (
+        " ".join(str(first.get("question")).split()) != wanted["question"]
+        or first.get("header") != wanted["header"]
+        or first.get("multiSelect", False) is not False
+        or options != wanted["options"]
+    ):
+        return why + (
+            "the question the model asked is not this ask's exact words, header, options and"
+            " descriptions"
+        )
+    confirm = wanted["options"][0]["label"]
     decision = result.get("permissionDecision")
     if not isinstance(decision, dict) or decision.get("decision") != "accept":
         return why + "the tool result carries no accepted permission decision"
@@ -276,9 +335,9 @@ def transcript_problem(
     outcome = result.get("toolUseResult")
     answers = outcome.get("answers") if isinstance(outcome, dict) else None
     if (
-        result["_block"].get("is_error")
+        result_block.get("is_error")
         or not isinstance(answers, dict)
-        or answers != {first.get("question"): wanted[0]}
+        or answers != {first.get("question"): confirm}
     ):
         return why + "the recorded answer is not the confirm option for this question"
     if result.get("sessionId") not in (None, session):
@@ -383,8 +442,14 @@ def record(
         now=now,
     )
     if ask["act"] == "grant_close":
-        return close_grant.answer_grant_ask(work_order_id, ask["challenge_id"], **answered)
-    return owner_challenge.answer(work_order_id, ask["challenge_id"], **answered)
+        result = close_grant.answer_grant_ask(work_order_id, ask["challenge_id"], **answered)
+    else:
+        result = owner_challenge.answer(work_order_id, ask["challenge_id"], **answered)
+    if result.get("ok"):
+        # The record's own state names stay (``answered``, ``granted``): the code that spends them
+        # relies on them. What the hook prints says what it is: nothing has proved a person chose.
+        result = {**result, "state": RECORDED_STATE, "note": RECORDED_NOTE}
+    return result
 
 
 __all__ = [

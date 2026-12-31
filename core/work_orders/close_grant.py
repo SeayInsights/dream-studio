@@ -228,16 +228,52 @@ def answer_grant_ask(
     return {"ok": True, "grant": made, "text": describe(made), "limit": LIMIT_NOTE}
 
 
-def _ask_transcript_refusal(conn: Any, work_order_id: str, ask_id: Any) -> str | None:
-    """Why the harness' transcript does not bear out the ask a ``harness-prompt`` grant came from."""
+def _ask_row(conn: Any, work_order_id: str, ask_id: Any) -> str | None:
     row = conn.execute(
         "SELECT content FROM business_work_order_artifacts"
         " WHERE work_order_id = ? AND kind = 'operator_decision' AND instance_key = ?",
         (work_order_id, "challenge:" + str(ask_id)),
     ).fetchone()
-    if row is None:
+    return row[0] if row else None
+
+
+def _ask_transcript_refusal(ask_raw: str | None) -> str | None:
+    """Why the harness' transcript does not bear out the ask a ``harness-prompt`` grant came from."""
+    if ask_raw is None:
         return "the grant names an ask that is not on this work order, so it cannot be checked"
-    return owner_challenge.transcript_refusal(json.loads(row[0]))
+    return owner_challenge.transcript_refusal(json.loads(ask_raw))
+
+
+def _transcripts_checked(
+    db_path: Path, work_order_id: str, reason_kind: str, when: datetime
+) -> dict[str, tuple[str, str | None, str | None]]:
+    """For each live ``harness-prompt`` grant: its row, its ask's row and why the ask is unproved.
+
+    Run BEFORE the write lock is taken: a transcript can be tens of MB, and the lock would stall
+    every other writer for the read. ``consume`` compares both rows byte for byte under the lock.
+    """
+    checked: dict[str, tuple[str, str | None, str | None]] = {}
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT instance_key, content FROM business_work_order_artifacts"
+            " WHERE work_order_id = ? AND kind = 'operator_decision' AND instance_key LIKE ?",
+            (work_order_id, _KEY + "%"),
+        ).fetchall()
+        for key, raw in rows:
+            record = json.loads(raw)
+            stamp = record.get("expires_at")
+            if (
+                record.get("state") == "granted"
+                and record.get("reason_kind") == reason_kind
+                and record.get("granted_via") == "harness-prompt"
+                and stamp
+                and when < datetime.fromisoformat(stamp)
+            ):
+                checked[key] = (raw, _ask_row(conn, work_order_id, record.get("ask_id")), None)
+    return {
+        key: (raw, ask_raw, _ask_transcript_refusal(ask_raw))
+        for key, (raw, ask_raw, _) in checked.items()
+    }
 
 
 def consume(
@@ -265,6 +301,7 @@ def consume(
         moment = when.isoformat()
         expired = 0
         unproved: list[str] = []
+        proved = _transcripts_checked(db_path, work_order_id, reason_kind, when)
         with _connect(db_path) as conn:
             conn.execute("BEGIN IMMEDIATE")
             rows = conn.execute(
@@ -282,7 +319,14 @@ def consume(
                     expired += 1
                     continue
                 if record.get("granted_via") == "harness-prompt":
-                    why = _ask_transcript_refusal(conn, work_order_id, record.get("ask_id"))
+                    seen = proved.get(key)
+                    if seen is None or seen[:2] != (
+                        raw,
+                        _ask_row(conn, work_order_id, record.get("ask_id")),
+                    ):
+                        why = "the grant or its ask changed while it was checked; retry"
+                    else:
+                        why = seen[2]
                     if why:
                         unproved.append(why)
                         continue

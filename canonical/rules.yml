@@ -777,9 +777,13 @@ rules:
       harness payload carries the operator's selection but not who made it: a PreToolUse hook
       (updatedInput.answers), a PermissionRequest hook or an SDK canUseTool host answers
       AskUserQuestion with a payload identical to a person's, so the payload alone confirms
-      nothing; the transcript says source hook for a hook's answer, which is refused whatever
-      installed the hook, and record-prompt-answer also refuses when such a hook is configured in
-      a settings file ds can read (the Windows registry policy is not read);
+      nothing; the transcript says source hook for a PreToolUse hook's answer (measured), which
+      is refused whatever installed the hook (a PermissionRequest hook's answer was not observed;
+      it is refused because its source is not user_temporary), and record-prompt-answer also
+      refuses when such a hook is configured in a settings file ds can read (the Windows registry
+      policy is not read); the check does not prove the person saw the intended act, a hand-written
+      Do-not payload can kill a pending ask, and an agent that plants the session id in a second
+      project folder makes the transcript lookup refuse;
       nothing in a Bash call's payload says whether a person approved it, so no
       confirmation is built on that;
       (11) a close grant expires 24 hours after it is given.
