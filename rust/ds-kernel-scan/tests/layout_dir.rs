@@ -135,6 +135,43 @@ fn a_link_under_src_is_refused_not_followed() {
     );
 }
 
+/// Make `link` a symbolic link to the directory `target`. `false` when it could not be made (a
+/// Windows account without the privilege): the junction form of the same rule is made, and its
+/// refusal checked through the program the gate runs, by `tests/unit/test_kernel_dependency_policy.py`.
+fn make_dir_link(target: &Path, link: &Path) -> bool {
+    #[cfg(unix)]
+    let made = std::os::unix::fs::symlink(target, link).is_ok();
+    #[cfg(windows)]
+    let made = std::os::windows::fs::symlink_dir(target, link).is_ok();
+    made
+}
+
+#[test]
+fn a_crate_directory_that_is_itself_a_link_is_refused() {
+    // A workspace member `rust/ds-b` that is a link to `rust/ds-b-real`: cargo builds the target,
+    // and a checkout without links has a text file there.
+    let real = crate_dir("rootlink-real", &[("src/lib.rs", ""), ("Cargo.toml", "")]);
+    let link = real.with_file_name(format!("ds-kernel-scan-{}-rootlink", std::process::id()));
+    let _ = fs::remove_dir_all(&link);
+    if !make_dir_link(&real, &link) {
+        let _ = fs::remove_dir_all(&real);
+        return;
+    }
+    let scan = scan_dir(&link, &[], &[], HashMap::new()).unwrap();
+    let _ = fs::remove_dir_all(&link); // removes a junction, or the files of a symlink's target
+    let _ = fs::remove_dir_all(&real);
+    assert!(
+        scan.layout
+            .iter()
+            .any(|p| p.starts_with(".:") && p.contains("the crate directory itself")),
+        "{:?}",
+        scan.layout
+    );
+    // The same directory reached by its own name is clean.
+    let again = crate_dir("rootlink-plain", &[("src/lib.rs", ""), ("Cargo.toml", "")]);
+    assert_eq!(layout_of(&again, &[]), BTreeSet::new());
+}
+
 #[test]
 fn a_directory_nested_too_deep_is_refused_and_not_silently_dropped() {
     let mut rel = String::from("src");

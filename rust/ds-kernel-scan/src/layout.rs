@@ -124,6 +124,10 @@ fn lower_rs_not_exact(name: &str) -> bool {
     name.to_lowercase().ends_with(".rs") && !name.ends_with(".rs")
 }
 
+/// The sentence for a crate directory that is itself a symbolic link or a junction (the scan lists
+/// what it points at, so it would read a tree another checkout does not have).
+pub const ROOT_LINK: &str = ".: is a symbolic link or a junction, and is the crate directory itself: cargo builds what it points at, and a checkout that cannot make links writes a text file in its place";
+
 /// What is wrong with the names of `entries` (every entry listed under the crate directory and
 /// under `src/`), as sentences that begin with the path. `scripts` are the build scripts' paths: a
 /// sibling of one that spells its name with other case is refused.
