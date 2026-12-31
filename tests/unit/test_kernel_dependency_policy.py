@@ -5264,7 +5264,8 @@ def test_a_step_that_runs_a_script_or_a_tool_is_refused_unless_the_policy_names_
     """``bash build.sh``, ``make``, ``just``, ``npm run`` and ``cargo-zigbuild`` can build a binary
     with no ``cargo`` in the step. Each is refused by the name the policy would give it, passes
     when that name is in ``unread_steps`` and not when another is."""
-    doc = _one_step(shell="bash", run=script, **{"working-directory": "rust"})
+    step = {"shell": "bash", "run": script, "working-directory": "rust"}
+    doc = _one_step(**step)
     built, _, problems, named = _read(tmp_path, doc)
     assert built == {} and named == set()
     (problem,) = problems
@@ -5296,11 +5297,11 @@ def test_an_action_a_reusable_workflow_and_a_shell_the_reader_does_not_know_are_
     assert _read(tmp_path, flow, [key])[2] == []
     # A step in a language that is not shell, or a shell nothing says.
     for shell in ("python", "${{ matrix.shell }}", "ruby {0}"):
-        doc = _one_step(shell=shell, run="print(1)")
+        doc = _one_step(**{"shell": shell, "run": "print(1)"})
         (problem,) = _read(tmp_path, doc)[2]
         assert f"shell: {shell.split()[0]}" in problem, (shell, problem)
     for shell in ("bash", "sh -e {0}", "pwsh", "powershell", "cmd"):
-        assert _read(tmp_path, _one_step(shell=shell, run="echo hello"))[2] == [], shell
+        assert _read(tmp_path, _one_step(**{"shell": shell, "run": "echo hello"}))[2] == [], shell
     # An action named like cargo stays refused, named or not: it is cargo, run unread.
     doc = _one_step(uses="actions-rs/cargo@v1")
     (problem,) = _read(tmp_path, doc, ["actions-rs/cargo"])[2]
