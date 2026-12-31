@@ -4,7 +4,7 @@ Tests the layered matcher with five core churn cases:
   1. Reformat (whitespace change) → no delta (hash absorbs it)
   2. Fix a finding → 1 fixed, 0 new
   3. Introduce new finding → 1 new, 0 fixed
-  4. Edit flagged line (same issue, different text) → LLM adjudicates persisting
+  4. Edit flagged line (same issue, different text) → candidate pair for adjudication
   5. Multiplicity: fix one of two → 1 fixed, 1 persisting (not "1 moved")
 
 Cases 4 and 5 are the hard ones that prove the matcher.
@@ -21,7 +21,6 @@ from core.projects.delta import (
     _line_proximity,
     _normalized_path,
     compute_scan_delta,
-    finalize_adjudications,
 )
 from core.projects.intake import compute_finding_hash, _normalize_snippet
 
@@ -210,52 +209,6 @@ def test_case4_edit_flagged_becomes_candidate_pair():
     )
     assert delta.fixed_count == 0, "Edit-flagged must NOT be marked fixed without LLM"
     assert delta.new_count == 0, "Edit-flagged must NOT be marked new without LLM"
-
-    # Now simulate LLM says "same issue, edited"
-    prev_f, curr_f = delta.requires_adjudication[0]
-    adjudications = [
-        {
-            "prev_finding_id": prev_f["finding_id"],
-            "curr_finding_id": curr_f["finding_id"],
-            "verdict": "same_edited",
-            "confidence": 0.92,
-        }
-    ]
-    delta = finalize_adjudications(delta, adjudications, db_path=None)
-
-    assert delta.persisting_count == 1, "After LLM verdict 'same_edited' → persisting"
-    assert delta.fixed_count == 0
-    assert delta.new_count == 0
-    assert delta.pending_adjudication_count == 0
-
-
-def test_case4_edit_flagged_llm_says_distinct():
-    """If LLM says the edit made them distinct, they become fixed+new."""
-    f_prev = _make_finding(code_excerpt="console.log(user.email)", start_line=53)
-    f_curr = _make_finding(code_excerpt="console.log(user.email)", start_line=54)
-    f_curr["finding_hash"] = compute_finding_hash(
-        "sec-013", "src/auth.ts", "console.log(user.email) changed"
-    )
-    f_curr["code_excerpt"] = "console.log(user.email) changed"
-
-    delta = _make_delta_from_lists([f_prev], [f_curr])
-    if delta.pending_adjudication_count == 0:
-        pytest.skip("No candidate pair formed — lines not close enough")
-
-    prev_f, curr_f = delta.requires_adjudication[0]
-    adjudications = [
-        {
-            "prev_finding_id": prev_f["finding_id"],
-            "curr_finding_id": curr_f["finding_id"],
-            "verdict": "distinct",
-            "confidence": 0.85,
-        }
-    ]
-    delta = finalize_adjudications(delta, adjudications, db_path=None)
-
-    assert delta.fixed_count == 1, "LLM says 'distinct' → prev is fixed"
-    assert delta.new_count == 1, "LLM says 'distinct' → curr is new"
-    assert delta.persisting_count == 0
 
 
 # ── Case 5: Multiplicity → fix 1 of 2, NOT mis-pair ──────────────────────────

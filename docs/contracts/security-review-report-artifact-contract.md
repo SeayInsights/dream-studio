@@ -21,7 +21,7 @@ This contract is documentation/data only. It does not run scans, inspect target 
 
 Security Review artifacts are recorded in the Dream Studio authority, keyed by the Work Order id. They must not be written inside target repositories unless a later approved Work Order explicitly authorizes target artifact writes, and no directory of per-Work-Order files is the store.
 
-- `SecurityFindingRecord` entries are `finding.recorded` events on the `security_events` spine (`core.findings.record_finding`; a status change is `finding.status_changed`).
+- `SecurityFindingRecord` entries have no store yet: no function in this repository writes `security_events` rows (the earlier `record_finding` had no caller and was removed). The shape below is what a future writer meets; `core.findings.collect.collect_findings` reads `security_events` rows, the guard log and audit markdown, and does not read these records.
 - `SecurityReviewReport`, `SecurityEvidenceRecord`, `AcceptedRiskRecord` and `ReleaseGateSummary` are YAML documents authored into the `files.db` docstore with `ds files write --work-order <work_order_id>`, for example `security/review_report.yaml`, `security/evidence/<evidence-id>.yaml`, `security/accepted_risks/<risk-id>.yaml` and `security/release_gate.yaml`.
 
 ## SecurityReviewReport

@@ -4,7 +4,7 @@ Layered matching approach:
   1. Exact hash match (bulk, free) — same rule + file + normalized code excerpt
   2. Previously-adjudicated links (LLM verdicts from prior runs, free)
   3. Pre-pairing residuals by (rule_id, file_path, line proximity) → candidate pairs
-  4. LLM adjudicates only plausible pairs; verdict persisted (decided once)
+  4. Plausible pairs are returned for adjudication (nothing here applies the verdicts)
   5. Unpaired orphans = genuinely new or genuinely fixed — no LLM
 
 This design ensures:
@@ -19,7 +19,9 @@ Case 4 proves LLM adjudication; Case 5 proves pre-pairing precision.
 
 from __future__ import annotations
 
+import sqlite3
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +62,28 @@ class ScanDelta:
         return len(self.requires_adjudication)
 
 
+def _now() -> str:
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z"
+
+
+def _get_conn(db_path: Path | None) -> tuple[sqlite3.Connection, bool]:
+    """A connection to the authority and whether the caller owns (must close) it."""
+    if db_path is not None:
+        conn = sqlite3.connect(str(db_path))
+        conn.row_factory = sqlite3.Row
+        return conn, True
+    try:
+        from core.config.database import get_connection
+
+        return get_connection(), False
+    except Exception:
+        from core.event_store.studio_db import _connect as _studio_connect
+        from core.config.paths import state_dir
+
+        conn = _studio_connect(state_dir() / "studio.db")
+        return conn, True
+
+
 def _require_db() -> Path:
     from core.config.database import _default_db_path
 
@@ -74,7 +98,6 @@ def _get_scan_findings(scan_id: str, db_path: Path) -> list[dict[str, Any]]:
     now derive current_status from security_events directly (see
     core/findings/current_status.py).
     """
-    from core.findings.mutations import _get_conn
     from core.findings.current_status import FINDINGS_CURRENT_STATUS_SQL
 
     try:
@@ -113,8 +136,6 @@ def _get_resolved_links(
     resolved_finding_links was retired in migration 112 (WO-Y). Reads
     finding.resolved events from the spine as the equivalent.
     """
-    from core.findings.mutations import _get_conn
-
     try:
         conn, owned = _get_conn(db_path)
         try:
@@ -151,8 +172,8 @@ def compute_scan_delta(
     requires_adjudication. The requires_adjudication list holds (prev, curr)
     pairs that need LLM adjudication (same rule+file+proximity, different hash).
 
-    After adjudication, call finalize_adjudications() to apply verdicts and
-    update the delta.
+    Nothing in this repository applies the adjudication verdicts afterwards: the
+    pairs are returned for a caller that has an adjudicator.
     """
     if db_path is None:
         db_path = _require_db()
@@ -250,81 +271,6 @@ def compute_scan_delta(
     return delta
 
 
-def finalize_adjudications(
-    delta: ScanDelta,
-    adjudications: list[dict[str, Any]],
-    db_path: Path | None = None,
-) -> ScanDelta:
-    """Apply LLM adjudication verdicts to a ScanDelta.
-
-    adjudications: list of {"prev_finding_id": str, "curr_finding_id": str,
-                              "verdict": "same_edited"|"distinct", "confidence": float}
-
-    Updates delta.persisting, delta.new, delta.fixed based on verdicts.
-    Persists verdicts to resolved_finding_links for future scans.
-
-    Returns the updated delta (same object, mutated).
-    """
-    if db_path is None:
-        db_path = _require_db()
-
-    verdict_map: dict[tuple[str, str], str] = {}
-    for a in adjudications:
-        key = (a["prev_finding_id"], a["curr_finding_id"])
-        verdict_map[key] = a.get("verdict", "distinct")
-
-    # Build lookup for candidate pairs
-    pair_lookup: dict[tuple[str, str], tuple[dict, dict]] = {}
-    for prev_f, curr_f in delta.requires_adjudication:
-        pair_lookup[(prev_f["finding_id"], curr_f["finding_id"])] = (prev_f, curr_f)
-
-    remaining_pairs = []
-    for (pid, cid), (prev_f, curr_f) in pair_lookup.items():
-        verdict = verdict_map.get((pid, cid))
-        if verdict == "same_edited":
-            delta.persisting.append(curr_f)  # Same issue, just edited
-        elif verdict == "distinct":
-            delta.fixed.append(prev_f)  # Genuinely fixed
-            delta.new.append(curr_f)  # Genuinely new
-        else:
-            remaining_pairs.append((prev_f, curr_f))  # Still pending
-
-    delta.requires_adjudication = remaining_pairs
-
-    # Persist verdicts
-    _persist_adjudications(delta, adjudications, db_path)
-
-    return delta
-
-
-def _persist_adjudications(
-    delta: ScanDelta,
-    adjudications: list[dict[str, Any]],
-    db_path: Path,
-) -> None:
-    """Write LLM adjudication verdicts as finding.resolved events on the security_events spine.
-
-    resolved_finding_links was retired in migration 112 (WO-Y). Verdicts are now
-    recorded via set_finding_status() on the security_events spine.
-    """
-    try:
-        from core.findings.mutations import set_finding_status
-
-        for a in adjudications:
-            verdict = a.get("verdict", "distinct")
-            if verdict == "same_edited":
-                # Mark the prev finding as resolved (superseded by curr)
-                set_finding_status(
-                    a["prev_finding_id"],
-                    "resolved",
-                    project_id=delta.project_id,
-                    reason=f"same_edited: superseded by {a['curr_finding_id']}",
-                    db_path=db_path,
-                )
-    except Exception:
-        pass  # Persistence failure is non-blocking
-
-
 def persist_scan_delta(delta: ScanDelta, db_path: Path | None = None) -> str:
     """Record scan delta as a scan_run.started event on the security_events spine.
 
@@ -333,7 +279,6 @@ def persist_scan_delta(delta: ScanDelta, db_path: Path | None = None) -> str:
     event for lineage and returns a generated delta_id.
     """
     import uuid as _uuid
-    from core.findings.mutations import _get_conn, _now
 
     delta_id = str(_uuid.uuid4())
     try:
@@ -367,7 +312,6 @@ def get_latest_delta(project_id: str, db_path: Path | None = None) -> dict[str, 
     scan_deltas was retired in migration 112 (WO-Y). Deltas are now derived from
     spine history. This returns the last scan boundary event.
     """
-    from core.findings.mutations import _get_conn
 
     try:
         conn, owned = _get_conn(db_path)

@@ -6,8 +6,6 @@ pure derived state duplicating its source. current_status is now derived at
 read time via core.findings.current_status.FINDINGS_CURRENT_STATUS_SQL.
 
 Covers:
-- record_finding() writes to security_events spine
-- set_finding_status() appends a status-change event
 - FINDINGS_CURRENT_STATUS_SQL derives an open finding correctly
 - FINDINGS_CURRENT_STATUS_SQL is idempotent/stable across repeated queries
   (no persisted state to duplicate — every call recomputes from security_events)
@@ -21,7 +19,6 @@ from __future__ import annotations
 import sqlite3
 import uuid
 from datetime import datetime, UTC
-from pathlib import Path
 
 import pytest
 
@@ -34,23 +31,6 @@ pytestmark = pytest.mark.runtime_reliability
 # squash). The fixtures below now apply the full baseline via run_migrations()
 # instead of hand-executing a specific deleted migration file's DDL text --
 # simpler and correct regardless of which migration originally created a table.
-
-
-def _make_spine_db(path: Path) -> None:
-    from core.config.sqlite_bootstrap import run_migrations
-
-    conn = sqlite3.connect(str(path))
-    run_migrations(conn, apply_unreleased=True)
-    conn.commit()
-    conn.close()
-
-
-@pytest.fixture()
-def spine_db(tmp_path):
-    """Temp SQLite file with the security-events spine schema. Returns Path."""
-    db = tmp_path / "test_spine.db"
-    _make_spine_db(db)
-    return db
 
 
 @pytest.fixture()
@@ -67,131 +47,6 @@ def mem_conn():
 
 def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%S.%f") + "Z"
-
-
-# ── record_finding ─────────────────────────────────────────────────────────────
-
-
-def test_record_finding_inserts_into_security_events(spine_db):
-    from core.findings.mutations import record_finding
-
-    fid = record_finding(
-        project_id="p-test",
-        work_order_id="wo-test",
-        severity="high",
-        title="Hardcoded API key",
-        body="Remove the secret from source.",
-        file_path="app.py",
-        line_number=42,
-        scanner_type="gitleaks",
-        cwe_id="CWE-798",
-        owasp_category="A07",
-        cve_id=None,
-        vuln_class="generic-api-key",
-        exploitability="medium",
-        correlation_id="scan-001",
-        db_path=spine_db,
-    )
-
-    conn = sqlite3.connect(str(spine_db))
-    conn.row_factory = sqlite3.Row
-    row = conn.execute("SELECT * FROM security_events WHERE event_id = ?", (fid,)).fetchone()
-    conn.close()
-
-    assert row is not None
-    assert row["event_kind"] == "finding.recorded"
-    assert row["project_id"] == "p-test"
-    assert row["severity"] == "high"
-    assert row["file_path"] == "app.py"
-    assert row["line_number"] == 42
-    assert row["vuln_class"] == "generic-api-key"
-    assert row["cwe_id"] == "CWE-798"
-    assert row["correlation_id"] == "scan-001"
-
-
-def test_record_finding_returns_valid_uuid(spine_db):
-    from core.findings.mutations import record_finding
-
-    fid = record_finding(
-        project_id=None,
-        work_order_id=None,
-        severity="low",
-        title="Info disclosure",
-        db_path=spine_db,
-    )
-
-    assert isinstance(fid, str)
-    uuid.UUID(fid)  # raises ValueError if not a valid UUID
-
-
-def test_record_finding_parent_event_id_is_null(spine_db):
-    from core.findings.mutations import record_finding
-
-    fid = record_finding(
-        severity="medium",
-        title="XSS",
-        db_path=spine_db,
-    )
-
-    conn = sqlite3.connect(str(spine_db))
-    conn.row_factory = sqlite3.Row
-    row = conn.execute(
-        "SELECT parent_event_id FROM security_events WHERE event_id = ?", (fid,)
-    ).fetchone()
-    conn.close()
-
-    assert row["parent_event_id"] is None
-
-
-# ── set_finding_status ─────────────────────────────────────────────────────────
-
-
-def test_set_finding_status_appends_status_changed_event(spine_db):
-    from core.findings.mutations import record_finding, set_finding_status
-
-    fid = record_finding(
-        project_id="p-s1",
-        severity="medium",
-        title="Weak cipher",
-        db_path=spine_db,
-    )
-    set_finding_status(
-        fid,
-        "false_positive",
-        project_id="p-s1",
-        reason="Not applicable here",
-        db_path=spine_db,
-    )
-
-    conn = sqlite3.connect(str(spine_db))
-    conn.row_factory = sqlite3.Row
-    events = conn.execute(
-        "SELECT event_kind, parent_event_id, body"
-        " FROM security_events WHERE parent_event_id = ?",
-        (fid,),
-    ).fetchall()
-    conn.close()
-
-    assert len(events) == 1
-    assert events[0]["event_kind"] == "finding.status_changed"
-    assert events[0]["parent_event_id"] == fid
-    assert "false_positive" in events[0]["body"]
-
-
-def test_set_finding_status_multiple_transitions(spine_db):
-    from core.findings.mutations import record_finding, set_finding_status
-
-    fid = record_finding(severity="high", title="SSRF", db_path=spine_db)
-    set_finding_status(fid, "mitigated", db_path=spine_db)
-    set_finding_status(fid, "resolved", db_path=spine_db)
-
-    conn = sqlite3.connect(str(spine_db))
-    rows = conn.execute(
-        "SELECT COUNT(*) FROM security_events WHERE parent_event_id = ?", (fid,)
-    ).fetchone()
-    conn.close()
-
-    assert rows[0] == 2
 
 
 # ── FINDINGS_CURRENT_STATUS_SQL (read-time derivation, migration 140) ─────────
@@ -274,35 +129,6 @@ def test_derivation_returns_nothing_when_security_events_missing():
             empty_conn.execute(f"SELECT * FROM ({FINDINGS_CURRENT_STATUS_SQL})").fetchall()
     finally:
         empty_conn.close()
-
-
-# ── end-to-end: record + derive + status ──────────────────────────────────────
-
-
-def test_end_to_end_record_derive_status(spine_db):
-    from core.findings.mutations import record_finding, set_finding_status
-
-    fid = record_finding(
-        project_id="proj-e2e",
-        severity="high",
-        title="Path traversal",
-        file_path="upload.py",
-        db_path=spine_db,
-    )
-
-    conn = sqlite3.connect(str(spine_db))
-    conn.row_factory = sqlite3.Row
-    row = _current_status_row(conn, fid)
-    assert row["current_status"] == "open"
-    conn.close()
-
-    set_finding_status(fid, "mitigated", reason="WAF rule added", db_path=spine_db)
-
-    conn = sqlite3.connect(str(spine_db))
-    conn.row_factory = sqlite3.Row
-    row = _current_status_row(conn, fid)
-    assert row["current_status"] == "mitigated"
-    conn.close()
 
 
 # ── Fresh-schema DDL assertions ─────────────────────────────────────────────────

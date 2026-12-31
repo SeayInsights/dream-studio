@@ -61,7 +61,7 @@ A Work Order has no directory of files. Its state is held by the Dream Studio au
 | --- | --- |
 | Work Order and its tasks | The `business_work_orders` and `business_tasks` projections, rebuilt from events. |
 | Ceremony artifacts: operator decisions, decision requests, escalations, reports, evals, the review verdict, context and the change-impact affirmation | Rows of `business_work_order_artifacts`, keyed by Work Order id, `kind` and `instance_key`. The accepted kinds are `core.work_orders.artifacts.VALID_KINDS`. |
-| Security findings | `finding.recorded` events on the `security_events` spine. |
+| Security findings | Rows of the `security_events` spine (`finding.recorded` is the `event_kind` the readers select), read by `core/findings/collect.py`. No code in this repository writes them yet. |
 | Security review report, evidence, accepted-risk and release-gate documents | The `files.db` docstore: a non-authority store, no event or gate decision reads from it, keyed by the Work Order id as a soft reference. They are written with `ds files write --work-order <work-order-id>` under the logical names `security/review_report.yaml`, `security/evidence/<evidence-id>.yaml`, `security/accepted_risks/<risk-id>.yaml` and `security/release_gate.yaml`. |
 
 The docstore names are logical names, not paths on disk.
@@ -91,7 +91,7 @@ Reports and Handoff Packets are Markdown source artifacts unless another contrac
 | Approval or operator decision | `business_work_order_artifacts`, kind `operator_decision`. | JSON strict machine/operator gate. |
 | Operator decision request | `business_work_order_artifacts`, kind `decision_request`. | JSON strict machine/operator gate. |
 | General evidence | `business_work_order_artifacts`, kinds `report` and `eval`. | Structured text for operator-facing evidence, JSON for strict machine evidence, Markdown for narrative evidence. |
-| Security finding | `finding.recorded` event on the `security_events` spine. | Event payload. |
+| Security finding | `security_events` row, `event_kind` `finding.recorded` (no writer yet). | Table row. |
 | Security review report, evidence, accepted risk, release gate | `files.db` docstore (non-authority), written with `ds files write --work-order <work-order-id>`. | YAML structured security source. |
 | Projection output | Derived from the authority on demand; no per-Work-Order copy is stored. | JSON projection record by default. |
 

@@ -1,7 +1,9 @@
 """lesson_queue.py — CLI for draft lesson triage (DB-backed).
 
 Lessons live in the raw_lessons table of studio.db (operator decision 2026-06-14).
-File-based lesson .md writing has been removed — lessons are inserted via insert_lesson().
+File-based lesson .md writing has been removed. Nothing in this repository inserts a lesson
+row now (the writer, insert_lesson, had no caller outside the tests and was removed); this
+CLI triages the rows that are there.
 
 Commands:
   list [--pending|--promoted|--rejected]  List lessons filtered by status.
